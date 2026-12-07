@@ -8,7 +8,9 @@ Calm, contemplative, and space-like — a quiet cosmic observatory for drifting 
 
 ## 2. Named styles
 
-*(Storage location in code and prototype to be filled in during Step 5: Tooling once the SwiftUI/prototype setup is finalized.)*
+The named styles below are defined in two places kept in 1-to-1 sync with this document:
+- **HTML prototypes:** `documentation/prototype/tokens.css` (CSS custom properties with `@media (prefers-color-scheme: dark)`).
+- **iOS & macOS app:** `App/DesignSystem/DesignTokens.swift` (SwiftUI semantic colour, typography, spacing, and corner constants backed by Asset Catalog light/dark colour sets).
 
 ### 2.1 Colours
 
