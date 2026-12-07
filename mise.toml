@@ -1,0 +1,6 @@
+# Exact pinned CLI tool versions — see documentation/specifications/tools.md
+# Update one tool per pull request.
+[tools]
+xcodegen = "2.46.0"
+swiftlint = "0.65.1"
+gitleaks = "8.30.1"

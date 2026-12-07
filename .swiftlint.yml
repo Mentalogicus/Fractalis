@@ -1,0 +1,80 @@
+# Strict SwiftLint configuration for Fractalis (Swift 6.4)
+included:
+  - FractalisCore
+  - App
+
+excluded:
+  - FractalisCore/.build
+  - .build
+  - documentation
+
+opt_in_rules:
+  - array_init
+  - closure_end_indentation
+  - closure_spacing
+  - collection_alignment
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - empty_collection_literal
+  - empty_count
+  - empty_string
+  - fatal_error_message
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - last_where
+  - modifier_order
+  - overridden_super_call
+  - prefer_zero_over_explicit_init
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - yoda_condition
+
+disabled_rules:
+  - trailing_comma
+
+line_length:
+  warning: 120
+  error: 140
+  ignores_comments: true
+  ignores_urls: true
+
+type_body_length:
+  warning: 320
+  error: 450
+
+file_length:
+  warning: 500
+  error: 700
+
+function_body_length:
+  warning: 60
+  error: 90
+
+identifier_name:
+  min_length:
+    warning: 2
+    error: 1
+  excluded:
+    - x
+    - y
+    - z
+    - c
+    - i
+    - n
+    - r
+    - g
+    - b
+    - t
+    - re
+    - im
+    - hi
+    - lo
+    - cx
+    - cy
+    - nu
+    - id

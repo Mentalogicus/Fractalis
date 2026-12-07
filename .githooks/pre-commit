@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="${HOME}/.local/share/mise/shims:${PATH}"
+
+echo "▶ Fractalis pre-commit checks"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  echo "  • Secret scan (gitleaks)..."
+  gitleaks protect --staged --no-banner
+else
+  echo "✗ gitleaks not found — run 'mise install' first." >&2
+  exit 1
+fi
+
+if [ -d "FractalisCore" ] || [ -d "App" ]; then
+  echo "  • Formatting check (swift format)..."
+  swift format lint --strict --recursive FractalisCore App
+
+  if command -v swiftlint >/dev/null 2>&1; then
+    echo "  • Lint check (swiftlint --strict)..."
+    swiftlint lint --strict --quiet
+  else
+    echo "✗ swiftlint not found — run 'mise install' first." >&2
+    exit 1
+  fi
+fi
+
+echo "✓ Pre-commit checks passed."

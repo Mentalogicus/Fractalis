@@ -1,0 +1,194 @@
+import FractalisCore
+import Metal
+import MetalKit
+import QuartzCore
+
+/// Uniform layout mirroring `FractalUniforms` in `FractalShaders.metal`.
+struct FractalShaderUniforms {
+  var centerRealHi: Float
+  var centerRealLo: Float
+  var centerImagHi: Float
+  var centerImagLo: Float
+  var scaleHi: Float
+  var scaleLo: Float
+  var juliaRealHi: Float
+  var juliaRealLo: Float
+  var juliaImagHi: Float
+  var juliaImagLo: Float
+  var viewportWidth: Float
+  var viewportHeight: Float
+  var maxIterations: UInt32
+  var fractalKind: UInt32
+}
+
+struct RenderSnapshot: Equatable {
+  var fractal: FractalKind
+  var viewport: ViewportState
+  var maxIterations: Int
+  var juliaReal: Double
+  var juliaImag: Double
+  var isInteracting: Bool
+}
+
+@MainActor
+final class FractalMetalRenderer: NSObject, MTKViewDelegate {
+  private let device: MTLDevice
+  private let commandQueue: MTLCommandQueue
+  private let pipelineState: MTLRenderPipelineState
+
+  var snapshot: RenderSnapshot
+  var onSharpeningChanged: ((Bool) -> Void)?
+  var onViewportSizeChanged: ((Size2D) -> Void)?
+
+  private var lastFrameDurationMs: Double = 0
+  private var isUsingHalfResolution = false
+  private var sharpeningIndicatorVisible = false
+  private var sharpeningDelayTask: Task<Void, Never>?
+
+  init?(
+    device: MTLDevice,
+    pixelFormat: MTLPixelFormat,
+    initialSnapshot: RenderSnapshot
+  ) {
+    guard
+      let queue = device.makeCommandQueue(),
+      let library = device.makeDefaultLibrary(),
+      let vertexFunction = library.makeFunction(name: "fractalVertex"),
+      let fragmentFunction = library.makeFunction(name: "fractalFragment")
+    else {
+      return nil
+    }
+
+    let descriptor = MTLRenderPipelineDescriptor()
+    descriptor.vertexFunction = vertexFunction
+    descriptor.fragmentFunction = fragmentFunction
+    descriptor.colorAttachments[0].pixelFormat = pixelFormat
+
+    guard let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else {
+      return nil
+    }
+
+    self.device = device
+    self.commandQueue = queue
+    self.pipelineState = pipeline
+    self.snapshot = initialSnapshot
+    super.init()
+  }
+
+  func updateSnapshot(_ next: RenderSnapshot, in view: MTKView) {
+    let wasInteracting = snapshot.isInteracting
+    snapshot = next
+
+    // Render at 0.5x during active motion if the previous frame exceeded 16 ms;
+    // immediately restore full native Retina resolution when motion settles.
+    let shouldDropResolution = next.isInteracting && lastFrameDurationMs > 16.0
+    if shouldDropResolution != isUsingHalfResolution || (wasInteracting && !next.isInteracting) {
+      isUsingHalfResolution = shouldDropResolution
+      applyResolutionScale(to: view)
+    }
+
+    view.setNeedsDisplay(view.bounds)
+  }
+
+  func applyResolutionScale(to view: MTKView) {
+    let factor: CGFloat = isUsingHalfResolution ? 0.5 : 1.0
+    #if os(iOS)
+      let rawScale = view.traitCollection.displayScale
+      let nativeScale = rawScale > 0 ? rawScale : 2.0
+    #else
+      let nativeScale = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+    #endif
+    let width = max(1, (view.bounds.width * nativeScale * factor).rounded())
+    let height = max(1, (view.bounds.height * nativeScale * factor).rounded())
+    let targetSize = CGSize(width: width, height: height)
+    if view.drawableSize != targetSize {
+      view.drawableSize = targetSize
+    }
+  }
+
+  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+    onViewportSizeChanged?(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
+    view.setNeedsDisplay(view.bounds)
+  }
+
+  func draw(in view: MTKView) {
+    guard
+      let renderPass = view.currentRenderPassDescriptor,
+      let drawable = view.currentDrawable,
+      let commandBuffer = commandQueue.makeCommandBuffer(),
+      let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass)
+    else {
+      return
+    }
+
+    let drawableW = max(Double(view.drawableSize.width), 1.0)
+    let drawableH = max(Double(view.drawableSize.height), 1.0)
+    let scale = FractalMath.unitsPerPoint(
+      viewportSize: Size2D(width: drawableW, height: drawableH),
+      zoom: snapshot.viewport.zoom
+    )
+
+    let centerRe = snapshot.viewport.centerReal.float32Pair
+    let centerIm = snapshot.viewport.centerImag.float32Pair
+    let scalePair = DoubleFloat(scale).float32Pair
+    let juliaRe = DoubleFloat(snapshot.juliaReal).float32Pair
+    let juliaIm = DoubleFloat(snapshot.juliaImag).float32Pair
+
+    var uniforms = FractalShaderUniforms(
+      centerRealHi: centerRe.hi,
+      centerRealLo: centerRe.lo,
+      centerImagHi: centerIm.hi,
+      centerImagLo: centerIm.lo,
+      scaleHi: scalePair.hi,
+      scaleLo: scalePair.lo,
+      juliaRealHi: juliaRe.hi,
+      juliaRealLo: juliaRe.lo,
+      juliaImagHi: juliaIm.hi,
+      juliaImagLo: juliaIm.lo,
+      viewportWidth: Float(drawableW),
+      viewportHeight: Float(drawableH),
+      maxIterations: UInt32(max(1, snapshot.maxIterations)),
+      fractalKind: snapshot.fractal == .julia ? 1 : 0
+    )
+
+    encoder.setRenderPipelineState(pipelineState)
+    encoder.setFragmentBytes(&uniforms, length: MemoryLayout<FractalShaderUniforms>.stride, index: 0)
+    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    encoder.endEncoding()
+
+    let startTime = CACurrentMediaTime()
+    scheduleSharpeningIndicator()
+
+    commandBuffer.addCompletedHandler { [weak self] _ in
+      let durationMs = (CACurrentMediaTime() - startTime) * 1000.0
+      Task { @MainActor [weak self] in
+        self?.handleFrameCompleted(durationMs: durationMs)
+      }
+    }
+
+    commandBuffer.present(drawable)
+    commandBuffer.commit()
+  }
+
+  private func scheduleSharpeningIndicator() {
+    sharpeningDelayTask?.cancel()
+    sharpeningDelayTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(150))
+      guard !Task.isCancelled, let self else { return }
+      if !self.sharpeningIndicatorVisible {
+        self.sharpeningIndicatorVisible = true
+        self.onSharpeningChanged?(true)
+      }
+    }
+  }
+
+  private func handleFrameCompleted(durationMs: Double) {
+    lastFrameDurationMs = durationMs
+    sharpeningDelayTask?.cancel()
+    sharpeningDelayTask = nil
+    if sharpeningIndicatorVisible {
+      sharpeningIndicatorVisible = false
+      onSharpeningChanged?(false)
+    }
+  }
+}

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="${HOME}/.local/share/mise/shims:${PATH}"
+
+echo "▶ Fractalis pre-push checks"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  echo "  • Full repository secret scan (gitleaks)..."
+  gitleaks detect --source . --no-banner
+else
+  echo "✗ gitleaks not found — run 'mise install' first." >&2
+  exit 1
+fi
+
+echo "  • Formatting check (swift format)..."
+swift format lint --strict --recursive FractalisCore App
+
+if command -v swiftlint >/dev/null 2>&1; then
+  echo "  • Lint check (swiftlint --strict)..."
+  swiftlint lint --strict --quiet
+else
+  echo "✗ swiftlint not found — run 'mise install' first." >&2
+  exit 1
+fi
+
+echo "  • Running FractalisCore tests with coverage..."
+swift test --package-path FractalisCore --enable-code-coverage
+
+BIN_PATH=$(swift build --package-path FractalisCore --show-bin-path)
+PROFDATA="${BIN_PATH}/codecov/default.profdata"
+TEST_BUNDLE=$(find "${BIN_PATH}" -name "*Tests.xctest" -type d | head -n 1)
+TEST_BINARY="${TEST_BUNDLE}/Contents/MacOS/$(basename "${TEST_BUNDLE}" .xctest)"
+
+if [ -f "${PROFDATA}" ] && [ -f "${TEST_BINARY}" ]; then
+  LINE_COV=$(xcrun llvm-cov report "${TEST_BINARY}" \
+    -instr-profile="${PROFDATA}" \
+    -ignore-filename-regex='\.build|Tests' | awk '/^TOTAL/ { gsub(/%/, "", $10); print $10 }')
+  echo "  • FractalisCore line coverage: ${LINE_COV}% (minimum 80%)"
+  awk -v cov="${LINE_COV}" 'BEGIN { exit (cov + 0 >= 80.0) ? 0 : 1 }'
+fi
+
+echo "✓ Pre-push checks passed."

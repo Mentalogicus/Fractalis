@@ -1,0 +1,33 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Auto (scales with zoom)": {},
+    "Close Controls": {},
+    "Controls": {},
+    "Copied": {},
+    "Coordinates": {},
+    "Copy coordinates": {},
+    "Explore Julia here": {},
+    "Fractalis could not initialize a Metal GPU pipeline on this device. Hardware graphics support is required to render fractals smoothly.": {},
+    "Hardware Graphics Required": {},
+    "Imaginary (cᵧ)": {},
+    "Invalid": {},
+    "Julia": {},
+    "Julia constant (c)": {},
+    "Mandelbrot": {},
+    "Manual limit": {},
+    "Max iterations": {},
+    "Maximum zoom for this version reached — deep zoom coming soon.": {},
+    "Paste coordinates into c": {},
+    "Pasted": {},
+    "Pure Canvas": {},
+    "Real (cₓ)": {},
+    "Reset View": {},
+    "Step Back": {},
+    "Toggle Controls": {},
+    "Zoom": {},
+    "Zoom In": {},
+    "Zoom Out": {}
+  },
+  "version": "1.0"
+}
