@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>RenderErrorView — Fractalis Prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    /* ========================================================================
+       RenderErrorView (Section 3.1)
+       Shown only if the device cannot initialize a Metal GPU pipeline.
+       ======================================================================== */
+
+    html,
+    body {
+      min-height: 100dvh;
+      background: var(--color-background);
+      color: var(--color-text-primary);
+    }
+
+    .RenderErrorView {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--spacing-lg);
+      background: var(--color-background);
+    }
+
+    .RenderErrorView-card {
+      width: 100%;
+      max-width: 400px;
+      padding: var(--spacing-lg);
+      border-radius: var(--radius-lg);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      box-shadow: 0 12px 32px var(--surface-shadow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: var(--spacing-md);
+    }
+
+    .RenderErrorView-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: var(--radius-md);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: color-mix(in srgb, var(--color-error) 14%, transparent);
+      color: var(--color-error);
+    }
+
+    .RenderErrorView-icon svg {
+      width: 28px;
+      height: 28px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .RenderErrorView-body {
+      color: var(--color-text-secondary);
+    }
+
+    .proto-bar {
+      position: fixed;
+      top: var(--spacing-md);
+      left: var(--spacing-md);
+      right: var(--spacing-md);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      pointer-events: none;
+    }
+
+    .proto-bar > * {
+      pointer-events: auto;
+    }
+
+    .proto-link {
+      padding: var(--spacing-sm) var(--spacing-md);
+      border-radius: var(--radius-md);
+      color: var(--color-text-secondary);
+      text-decoration: none;
+    }
+
+    .proto-link:hover {
+      color: var(--color-primary);
+    }
+
+    .theme-switcher {
+      display: inline-flex;
+      gap: var(--spacing-xs);
+      padding: var(--spacing-xs);
+      border-radius: var(--radius-md);
+    }
+
+    .theme-btn {
+      padding: var(--spacing-xs) var(--spacing-sm);
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+
+    .theme-btn[aria-pressed="true"] {
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      border-color: color-mix(in srgb, var(--color-primary) 28%, transparent);
+    }
+  </style>
+</head>
+<body>
+  <nav class="proto-bar" aria-label="Prototype navigation">
+    <a href="index.html" class="proto-link glass-surface text-caption">&larr; Prototype Gallery</a>
+    <div class="theme-switcher glass-surface" role="group" aria-label="Appearance mode">
+      <button type="button" class="theme-btn text-caption" data-theme-set="system" aria-pressed="true">System</button>
+      <button type="button" class="theme-btn text-caption" data-theme-set="light" aria-pressed="false">Light</button>
+      <button type="button" class="theme-btn text-caption" data-theme-set="dark" aria-pressed="false">Dark</button>
+    </div>
+  </nav>
+
+  <main class="RenderErrorView" data-component="RenderErrorView" role="alert" aria-label="Graphics hardware required">
+    <section class="RenderErrorView-card">
+      <div class="RenderErrorView-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <line x1="12" y1="8" x2="12" y2="12.5" />
+          <circle cx="12" cy="16" r="0.8" fill="currentColor" stroke="none" />
+        </svg>
+      </div>
+      <h1 class="text-heading">Hardware Graphics Required</h1>
+      <p class="text-body RenderErrorView-body">
+        Fractalis could not initialize a Metal GPU pipeline on this device. Hardware graphics support is required to render fractals smoothly.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const themeBtns = document.querySelectorAll("[data-theme-set]");
+      function setTheme(mode) {
+        if (mode === "light" || mode === "dark") {
+          document.documentElement.setAttribute("data-theme", mode);
+        } else {
+          document.documentElement.removeAttribute("data-theme");
+        }
+        themeBtns.forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeSet === mode ? "true" : "false"));
+      }
+      themeBtns.forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themeSet)));
+      const urlTheme = new URLSearchParams(window.location.search).get("theme");
+      if (urlTheme === "light" || urlTheme === "dark") setTheme(urlTheme);
+    })();
+  </script>
+</body>
+</html>

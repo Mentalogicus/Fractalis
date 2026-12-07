@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fractalis — Interactive Fractal Explorer Prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    /* ========================================================================
+       Fractalis Prototype Index
+       Interactive gallery for reviewing screens before SwiftUI implementation
+       ======================================================================== */
+
+    body {
+      min-height: 100vh;
+      background: var(--color-background);
+      color: var(--color-text-primary);
+    }
+
+    .hub {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .hub-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--spacing-md);
+      padding-bottom: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .hub-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .eyebrow {
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+
+    .subtitle {
+      color: var(--color-text-secondary);
+      max-width: 660px;
+    }
+
+    .theme-switcher {
+      display: inline-flex;
+      gap: var(--spacing-xs);
+      padding: var(--spacing-xs);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+    }
+
+    .theme-btn {
+      padding: var(--spacing-xs) var(--spacing-md);
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+      transition: background var(--transition-fast), color var(--transition-fast);
+    }
+
+    .theme-btn[aria-pressed="true"] {
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      border-color: color-mix(in srgb, var(--color-primary) 28%, transparent);
+    }
+
+    /* Live interactive device previews */
+    .preview-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(300px, 390px);
+      gap: var(--spacing-lg);
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .preview-split {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .device-card {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+    }
+
+    .device-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+    }
+
+    .open-link {
+      color: var(--color-primary);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .open-link:hover {
+      text-decoration: underline;
+    }
+
+    .device-frame {
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      box-shadow: 0 12px 32px var(--surface-shadow);
+    }
+
+    .device-frame--desktop {
+      height: 580px;
+    }
+
+    .device-frame--iphone {
+      width: 390px;
+      max-width: 100%;
+      margin: 0 auto;
+      height: 680px;
+      border-radius: calc(var(--radius-lg) + var(--spacing-sm));
+    }
+
+    .device-frame iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+
+    /* Screen & State Links Grid */
+    .section-header {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: var(--spacing-md);
+    }
+
+    .screen-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--spacing-md);
+      padding: var(--spacing-md);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      text-decoration: none;
+      color: var(--color-text-primary);
+      transition: border-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .screen-card:hover {
+      border-color: var(--color-primary);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px var(--surface-shadow);
+    }
+
+    .screen-card-top {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .component-tag {
+      align-self: flex-start;
+      padding: var(--spacing-xs) var(--spacing-sm);
+      border-radius: var(--radius-sm);
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+    }
+
+    .screen-card-desc {
+      color: var(--color-text-secondary);
+    }
+
+    .screen-card-cta {
+      color: var(--color-primary);
+      font-weight: 500;
+    }
+
+    /* Token Swatch Strip */
+    .token-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: var(--spacing-sm);
+    }
+
+    .swatch {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      padding: var(--spacing-sm);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+    }
+
+    .swatch-chip {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--color-border);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="hub">
+    <header class="hub-header">
+      <div class="hub-title-group">
+        <span class="text-caption eyebrow">Feature 1 Prototype</span>
+        <h1 class="text-title">Interactive Fractal Explorer</h1>
+        <p class="text-body subtitle">
+          Interactive HTML prototypes drawn directly from <code>interactive-fractal-explorer.md</code> and <code>design-system.md</code>. Pan, scroll-zoom, double-click, switch fractals, drag Julia sliders, or press <code>H</code> for Pure Canvas.
+        </p>
+      </div>
+
+      <div class="theme-switcher" role="group" aria-label="Appearance mode">
+        <button type="button" class="theme-btn text-caption" data-theme-set="system" aria-pressed="true">System</button>
+        <button type="button" class="theme-btn text-caption" data-theme-set="light" aria-pressed="false">Light</button>
+        <button type="button" class="theme-btn text-caption" data-theme-set="dark" aria-pressed="false">Dark</button>
+      </div>
+    </header>
+
+    <!-- Live Side-by-Side Device Previews -->
+    <section class="preview-split" aria-label="Live interactive previews">
+      <div class="device-card">
+        <div class="device-bar">
+          <div>
+            <h2 class="text-heading">iPad &amp; macOS — ExplorerScreen</h2>
+            <p class="text-caption subtitle">Full-bleed canvas, TopFloatingBar, ZoomReadout, and 300 pt floating right ControlsPanel</p>
+          </div>
+          <a href="explorer-screen.html?controls=open&fractal=julia" class="text-caption open-link" id="desktopOpenLink">Open full page &rarr;</a>
+        </div>
+        <div class="device-frame device-frame--desktop">
+          <iframe
+            id="desktopFrame"
+            src="explorer-screen.html?clean=1&controls=open&fractal=julia"
+            title="iPad and macOS ExplorerScreen preview"
+          ></iframe>
+        </div>
+      </div>
+
+      <div class="device-card">
+        <div class="device-bar">
+          <div>
+            <h2 class="text-heading">iPhone — ExplorerScreen</h2>
+            <p class="text-caption subtitle">390 pt width &middot; Half-height bottom sheet &middot; 44 pt touch targets</p>
+          </div>
+          <a href="explorer-screen.html?controls=open&fractal=mandelbrot" class="text-caption open-link" id="iphoneOpenLink">Open full page &rarr;</a>
+        </div>
+        <div class="device-frame device-frame--iphone">
+          <iframe
+            id="iphoneFrame"
+            src="explorer-screen.html?clean=1&controls=open&fractal=mandelbrot&zoom=4280&re=-0.7436438&im=0.1318259"
+            title="iPhone ExplorerScreen preview"
+          ></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screen Pages & Key States -->
+    <section aria-label="Screen pages and states">
+      <div class="section-header">
+        <h2 class="text-heading">Screens &amp; Interactive States</h2>
+        <p class="text-caption subtitle">One page per screen, plus direct links to inspect every state defined in Section 3.</p>
+      </div>
+    </section>
+
+    <section class="card-grid">
+      <a class="screen-card" href="explorer-screen.html">
+        <div class="screen-card-top">
+          <span class="text-numeric component-tag">ExplorerScreen</span>
+          <h3 class="text-heading">Default Mandelbrot</h3>
+          <p class="text-caption screen-card-desc">Full-bleed canvas at 1.0&times;, Controls closed, StepBackButton disabled at 40% opacity.</p>
+        </div>
+        <span class="text-caption screen-card-cta">Open screen &rarr;</span>
+      </a>
+
+      <a class="screen-card" href="explorer-screen.html?fractal=julia&controls=open">
+        <div class="screen-card-top">
+          <span class="text-numeric component-tag">ExplorerScreen + ControlsPanel</span>
+          <h3 class="text-heading">Julia Set + Live Sliders</h3>
+          <p class="text-caption screen-card-desc">Curated JuliaPresetPicker pills, quiet Paste into c, and live Real / Imaginary ParameterSliders.</p>
+        </div>
+        <span class="text-caption screen-card-cta">Open screen &rarr;</span>
+      </a>
+
+      <a class="screen-card" href="controls-panel.html">
+        <div class="screen-card-top">
+          <span class="text-numeric component-tag">ControlsPanel</span>
+          <h3 class="text-heading">Inspector &amp; Bottom Sheet</h3>
+          <p class="text-caption screen-card-desc">Side-by-side comparison of Mandelbrot (Explore Julia here + quiet Copy), Julia (quiet Paste), and iPhone sheet.</p>
+        </div>
+        <span class="text-caption screen-card-cta">Open screen &rarr;</span>
+      </a>
+
+      <a class="screen-card" href="explorer-screen.html?zoom=4280&re=-0.7436438&im=0.1318259&state=toast">
+        <div class="screen-card-top">
+          <span class="text-numeric component-tag">ZoomLimitToast</span>
+          <h3 class="text-heading">Maximum Zoom Notice</h3>
+          <p class="text-caption screen-card-desc">Calm 3-second top-center notice when attempting to zoom past 1e12&times;.</p>
+        </div>
+        <span class="text-caption screen-card-cta">Inspect state &rarr;</span>
+      </a>
+
+      <a class="screen-card" href="explorer-screen.html?zoom=4280&re=-0.7436438&im=0.1318259&state=sharpening">
+        <div class="screen-card-top">
+          <span class="text-numeric component-tag">ZoomReadout</span>
+          <h3 class="text-heading">Sharpening Pulse Dot</h3>
+          <p class="text-caption screen-card-desc">Subtle 8 pt Nebula Violet pulse dot inside ZoomReadout when frames take &gt;150 ms.</p>
+        </div>
+        <span class="text-caption screen-card-cta">Inspect state &rarr;</span>
+      </a>
+
+      <a class="screen-card" href="explorer-screen.html?zoom=4280&re=-0.7436438&im=0.1318259&state=pure">
+        <div class="screen-card-top">
+          <span class="text-numeric component-tag">Pure Canvas</span>
+          <h3 class="text-heading">Distraction-Free Canvas</h3>
+          <p class="text-caption screen-card-desc">All overlays faded out over 200 ms. Tap canvas or press H to restore.</p>
+        </div>
+        <span class="text-caption screen-card-cta">Inspect state &rarr;</span>
+      </a>
+
+      <a class="screen-card" href="render-error-view.html">
+        <div class="screen-card-top">
+          <span class="text-numeric component-tag">RenderErrorView</span>
+          <h3 class="text-heading">GPU Unavailable State</h3>
+          <p class="text-caption screen-card-desc">Calm centered error view shown if Metal hardware graphics cannot initialize.</p>
+        </div>
+        <span class="text-caption screen-card-cta">Open screen &rarr;</span>
+      </a>
+    </section>
+
+    <!-- Design System Verification Swatches -->
+    <section aria-label="Active design tokens">
+      <div class="section-header">
+        <h2 class="text-heading">Design System Tokens (tokens.css)</h2>
+        <p class="text-caption subtitle">Live tokens synced 1-to-1 with <code>documentation/specifications/design-system.md</code>.</p>
+      </div>
+      <div class="token-grid" style="margin-top: var(--spacing-sm);">
+        <div class="swatch"><span class="swatch-chip" style="background: var(--color-background);"></span><span class="text-numeric">color-background</span></div>
+        <div class="swatch"><span class="swatch-chip" style="background: var(--color-surface);"></span><span class="text-numeric">color-surface</span></div>
+        <div class="swatch"><span class="swatch-chip" style="background: var(--color-border);"></span><span class="text-numeric">color-border</span></div>
+        <div class="swatch"><span class="swatch-chip" style="background: var(--color-primary);"></span><span class="text-numeric">color-primary</span></div>
+        <div class="swatch"><span class="swatch-chip" style="background: var(--color-primary-tint);"></span><span class="text-numeric">color-primary-tint</span></div>
+        <div class="swatch"><span class="swatch-chip" style="background: var(--color-error);"></span><span class="text-numeric">color-error</span></div>
+        <div class="swatch"><span class="swatch-chip" style="background: var(--color-success);"></span><span class="text-numeric">color-success</span></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const themeBtns = document.querySelectorAll("[data-theme-set]");
+      const desktopFrame = document.getElementById("desktopFrame");
+      const iphoneFrame = document.getElementById("iphoneFrame");
+
+      function updateFrameTheme(frame, mode) {
+        const url = new URL(frame.src, window.location.href);
+        if (mode === "light" || mode === "dark") {
+          url.searchParams.set("theme", mode);
+        } else {
+          url.searchParams.delete("theme");
+        }
+        frame.src = url.pathname + url.search;
+      }
+
+      function setTheme(mode) {
+        if (mode === "light" || mode === "dark") {
+          document.documentElement.setAttribute("data-theme", mode);
+        } else {
+          document.documentElement.removeAttribute("data-theme");
+        }
+        themeBtns.forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeSet === mode ? "true" : "false"));
+        updateFrameTheme(desktopFrame, mode);
+        updateFrameTheme(iphoneFrame, mode);
+      }
+
+      themeBtns.forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themeSet)));
+    })();
+  </script>
+</body>
+</html>
