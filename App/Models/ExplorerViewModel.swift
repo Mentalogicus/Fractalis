@@ -1,0 +1,279 @@
+import Foundation
+import FractalisCore
+import Metal
+import Observation
+
+#if os(iOS)
+  import UIKit
+#else
+  import AppKit
+#endif
+
+enum PasteBadgeState: Equatable {
+  case hidden
+  case pasted
+  case invalid
+}
+
+@MainActor
+@Observable
+final class ExplorerViewModel {
+  private var engine: ExplorerEngine
+  private let store: ExplorerStateStore
+
+  private(set) var state: ExplorerState
+  private(set) var isMetalAvailable: Bool
+  private(set) var isSharpening = false
+  private(set) var isZoomLimitToastVisible = false
+  private(set) var isCopiedBadgeVisible = false
+  private(set) var pasteBadgeState: PasteBadgeState = .hidden
+  private(set) var isInteracting = false
+  private(set) var viewportSize = Size2D(width: 800, height: 600)
+
+  private var toastTask: Task<Void, Never>?
+  private var copiedTask: Task<Void, Never>?
+  private var pasteBadgeTask: Task<Void, Never>?
+  private var zoomAnimationTask: Task<Void, Never>?
+
+  init(store: ExplorerStateStore = ExplorerStateStore(fileURL: ExplorerStateStore.defaultFileURL())) {
+    self.store = store
+    let loaded = store.load()
+    self.engine = ExplorerEngine(state: loaded)
+    self.state = loaded
+    self.isMetalAvailable = MTLCreateSystemDefaultDevice() != nil
+  }
+
+  var renderSnapshot: RenderSnapshot {
+    RenderSnapshot(
+      fractal: state.activeFractal,
+      viewport: state.activeViewport,
+      maxIterations: state.activeIterations,
+      juliaReal: state.juliaReal,
+      juliaImag: state.juliaImag,
+      isInteracting: isInteracting
+    )
+  }
+
+  var formattedZoom: String {
+    FractalMath.formatZoom(state.activeViewport.zoom)
+  }
+
+  var formattedCenterReal: String {
+    FractalMath.formatCoordinate(state.activeViewport.centerReal.doubleValue, zoom: state.activeViewport.zoom)
+  }
+
+  var formattedCenterImag: String {
+    FractalMath.formatCoordinate(state.activeViewport.centerImag.doubleValue, zoom: state.activeViewport.zoom)
+  }
+
+  var formattedJuliaReal: String {
+    FractalMath.formatJuliaParameter(state.juliaReal)
+  }
+
+  var formattedJuliaImag: String {
+    FractalMath.formatJuliaParameter(state.juliaImag)
+  }
+
+  func markMetalUnavailable() {
+    isMetalAvailable = false
+  }
+
+  func setSharpening(_ sharpening: Bool) {
+    isSharpening = sharpening
+  }
+
+  func updateViewportSize(_ size: Size2D) {
+    guard size.width > 0, size.height > 0 else { return }
+    viewportSize = size
+  }
+
+  func switchFractal(to kind: FractalKind) {
+    cancelZoomAnimation()
+    apply(engine.switchFractal(to: kind))
+  }
+
+  func beginInteractiveGesture() {
+    cancelZoomAnimation()
+    isInteracting = true
+    engine.beginGesture()
+  }
+
+  func incrementalPan(deltaX: Double, deltaY: Double, viewportSize: Size2D) {
+    isInteracting = true
+    apply(engine.incrementalPan(deltaX: deltaX, deltaY: deltaY, viewportSize: viewportSize))
+  }
+
+  func interactiveZoom(factor: Double, anchor: Point2D, viewportSize: Size2D) {
+    isInteracting = true
+    apply(engine.zoom(factor: factor, anchor: anchor, viewportSize: viewportSize, pushHistoryImmediately: false))
+  }
+
+  func endInteractiveGesture() {
+    isInteracting = false
+    apply(engine.endGesture())
+  }
+
+  func animatedDoubleTapZoom(at anchor: Point2D, viewportSize: Size2D) {
+    cancelZoomAnimation()
+    let startViewport = state.activeViewport
+    let check = FractalMath.zoomedViewport(from: startViewport, factor: 2.0, anchor: anchor, viewportSize: viewportSize)
+    if check.hitMaxZoomLimit && check.viewport == startViewport {
+      showZoomLimitToast()
+      return
+    }
+
+    // Push the pre-zoom view cleanly once and animate smoothly over 220 ms (14 steps ~60 fps)
+    engine.beginGesture()
+    isInteracting = true
+    let totalSteps = 14
+    let stepFactor = pow(2.0, 1.0 / Double(totalSteps))
+
+    zoomAnimationTask = Task { @MainActor [weak self] in
+      for _ in 0..<totalSteps {
+        guard !Task.isCancelled, let self else { return }
+        let res = self.engine.zoom(
+          factor: stepFactor,
+          anchor: anchor,
+          viewportSize: viewportSize,
+          pushHistoryImmediately: false
+        )
+        self.apply(res)
+        try? await Task.sleep(for: .milliseconds(16))
+      }
+      guard !Task.isCancelled, let self else { return }
+      self.isInteracting = false
+      self.apply(self.engine.endGesture())
+    }
+  }
+
+  func keyboardZoom(zoomIn: Bool) {
+    cancelZoomAnimation()
+    apply(engine.keyboardZoom(zoomIn: zoomIn, viewportSize: viewportSize))
+  }
+
+  func stepBack() {
+    cancelZoomAnimation()
+    apply(engine.stepBack())
+  }
+
+  func resetView() {
+    cancelZoomAnimation()
+    apply(engine.resetView())
+  }
+
+  func setAutoIterations(_ isAuto: Bool) {
+    apply(engine.setIterationMode(isAuto ? .auto : .manual))
+  }
+
+  func setManualIterations(_ value: Int, isEditing: Bool) {
+    isInteracting = isEditing
+    let snapped = (value / FractalMath.manualIterationsStep) * FractalMath.manualIterationsStep
+    apply(engine.setManualIterations(snapped), persist: !isEditing)
+  }
+
+  func selectJuliaPreset(_ preset: JuliaPreset) {
+    apply(engine.selectJuliaPreset(preset))
+  }
+
+  func setJuliaReal(_ value: Double, isEditing: Bool) {
+    isInteracting = isEditing
+    apply(engine.setJuliaReal(value), persist: !isEditing)
+  }
+
+  func setJuliaImag(_ value: Double, isEditing: Bool) {
+    isInteracting = isEditing
+    apply(engine.setJuliaImag(value), persist: !isEditing)
+  }
+
+  func exploreJuliaHere() {
+    cancelZoomAnimation()
+    apply(engine.exploreJuliaHere())
+  }
+
+  func copyCoordinates() {
+    let text = engine.clipboardCoordinatesString()
+    #if os(iOS)
+      UIPasteboard.general.string = text
+    #else
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(text, forType: .string)
+    #endif
+
+    isCopiedBadgeVisible = true
+    copiedTask?.cancel()
+    copiedTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(1500))
+      guard !Task.isCancelled else { return }
+      self?.isCopiedBadgeVisible = false
+    }
+  }
+
+  func pasteJuliaConstant() {
+    let clipboardText: String?
+    #if os(iOS)
+      clipboardText = UIPasteboard.general.string
+    #else
+      clipboardText = NSPasteboard.general.string(forType: .string)
+    #endif
+
+    guard let text = clipboardText, engine.pasteJuliaConstant(from: text) else {
+      showPasteBadge(.invalid, durationMs: 2000)
+      return
+    }
+
+    state = engine.state
+    persistState()
+    showPasteBadge(.pasted, durationMs: 1500)
+  }
+
+  func toggleControls() {
+    apply(engine.toggleControls())
+  }
+
+  func setControlsOpen(_ isOpen: Bool) {
+    apply(engine.setControlsOpen(isOpen))
+  }
+
+  func togglePureCanvas() {
+    apply(engine.togglePureCanvas())
+  }
+
+  func persistState() {
+    try? store.save(engine.state)
+  }
+
+  private func apply(_ result: ExplorerTransitionResult, persist: Bool = true) {
+    state = engine.state
+    if result.hitMaxZoomLimit {
+      showZoomLimitToast()
+    }
+    if persist && result.didChangePersistedState {
+      persistState()
+    }
+  }
+
+  private func showZoomLimitToast() {
+    isZoomLimitToastVisible = true
+    toastTask?.cancel()
+    toastTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(3))
+      guard !Task.isCancelled else { return }
+      self?.isZoomLimitToastVisible = false
+    }
+  }
+
+  private func showPasteBadge(_ badge: PasteBadgeState, durationMs: Int) {
+    pasteBadgeState = badge
+    pasteBadgeTask?.cancel()
+    pasteBadgeTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(durationMs))
+      guard !Task.isCancelled else { return }
+      self?.pasteBadgeState = .hidden
+    }
+  }
+
+  private func cancelZoomAnimation() {
+    zoomAnimationTask?.cancel()
+    zoomAnimationTask = nil
+  }
+}

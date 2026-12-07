@@ -1,0 +1,182 @@
+#include <metal_stdlib>
+using namespace metal;
+
+struct FractalUniforms {
+  float centerRealHi;
+  float centerRealLo;
+  float centerImagHi;
+  float centerImagLo;
+  float scaleHi;
+  float scaleLo;
+  float juliaRealHi;
+  float juliaRealLo;
+  float juliaImagHi;
+  float juliaImagLo;
+  float viewportWidth;
+  float viewportHeight;
+  uint maxIterations;
+  uint fractalKind; // 0 = Mandelbrot, 1 = Julia
+};
+
+struct VertexOut {
+  float4 position [[position]];
+  float2 uv;
+};
+
+// Full-screen triangle with zero vertex buffer overhead
+vertex VertexOut fractalVertex(uint vertexID [[vertex_id]]) {
+  float2 positions[3] = {
+    float2(-1.0f, -1.0f),
+    float2(3.0f, -1.0f),
+    float2(-1.0f, 3.0f)
+  };
+  VertexOut out;
+  out.position = float4(positions[vertexID], 0.0f, 1.0f);
+  out.uv = positions[vertexID] * 0.5f + 0.5f;
+  return out;
+}
+
+// ============================================================================
+// Emulated Double-Float (hi + lo IEEE-754 float2, ~48-bit mantissa)
+// Compiled with MTL_FAST_MATH = NO so Knuth twoSum and Dekker twoProd are exact.
+// ============================================================================
+
+inline float2 twoSum(float a, float b) {
+  float s = a + b;
+  float v = s - a;
+  float e = (a - (s - v)) + (b - v);
+  return float2(s, e);
+}
+
+inline float2 quickTwoSum(float a, float b) {
+  float s = a + b;
+  float e = b - (s - a);
+  return float2(s, e);
+}
+
+inline float2 twoProd(float a, float b) {
+  float p = a * b;
+  float e = fma(a, b, -p);
+  return float2(p, e);
+}
+
+inline float2 dsAdd(float2 a, float2 b) {
+  float2 s = twoSum(a.x, b.x);
+  float2 t = twoSum(a.y, b.y);
+  s.y += t.x;
+  s = quickTwoSum(s.x, s.y);
+  s.y += t.y;
+  return quickTwoSum(s.x, s.y);
+}
+
+inline float2 dsSub(float2 a, float2 b) {
+  return dsAdd(a, float2(-b.x, -b.y));
+}
+
+inline float2 dsMul(float2 a, float2 b) {
+  float2 p = twoProd(a.x, b.x);
+  p.y += a.x * b.y + a.y * b.x;
+  return quickTwoSum(p.x, p.y);
+}
+
+inline float2 dsSqr(float2 a) {
+  float2 p = twoProd(a.x, a.x);
+  p.y += 2.0f * a.x * a.y;
+  return quickTwoSum(p.x, p.y);
+}
+
+inline float3 cosineLerp(float3 a, float3 b, float t) {
+  float mu = (1.0f - cos(t * 3.14159265359f)) * 0.5f;
+  return mix(a, b, mu);
+}
+
+inline float3 sampleNebulaGradient(float nu) {
+  const float3 c0 = float3(11.0f, 9.0f, 21.0f) / 255.0f;      // #0B0915
+  const float3 c1 = float3(61.0f, 30.0f, 122.0f) / 255.0f;    // #3D1E7A
+  const float3 c2 = float3(139.0f, 92.0f, 246.0f) / 255.0f;   // #8B5CF6
+  const float3 c3 = float3(56.0f, 189.0f, 248.0f) / 255.0f;   // #38BDF8
+  const float3 c4 = float3(245.0f, 233.0f, 255.0f) / 255.0f;  // #F5E9FF
+
+  float t = fract(nu * 0.032f);
+  if (t < 0.24f) {
+    return cosineLerp(c0, c1, t / 0.24f);
+  } else if (t < 0.50f) {
+    return cosineLerp(c1, c2, (t - 0.24f) / 0.26f);
+  } else if (t < 0.74f) {
+    return cosineLerp(c2, c3, (t - 0.50f) / 0.24f);
+  } else if (t < 0.90f) {
+    return cosineLerp(c3, c4, (t - 0.74f) / 0.16f);
+  } else {
+    return cosineLerp(c4, c0, (t - 0.90f) / 0.10f);
+  }
+}
+
+fragment float4 fractalFragment(
+  VertexOut in [[stage_in]],
+  constant FractalUniforms &u [[buffer(0)]]
+) {
+  // Pixel offset from viewport center (y flips downward in screen coordinates)
+  float dx = in.position.x - (u.viewportWidth * 0.5f);
+  float dy = (u.viewportHeight * 0.5f) - in.position.y;
+
+  float2 scale = float2(u.scaleHi, u.scaleLo);
+  float2 px = dsAdd(float2(u.centerRealHi, u.centerRealLo), dsMul(float2(dx, 0.0f), scale));
+  float2 py = dsAdd(float2(u.centerImagHi, u.centerImagLo), dsMul(float2(dy, 0.0f), scale));
+
+  float2 zr;
+  float2 zi;
+  float2 cr;
+  float2 ci;
+
+  if (u.fractalKind == 1u) {
+    zr = px;
+    zi = py;
+    cr = float2(u.juliaRealHi, u.juliaRealLo);
+    ci = float2(u.juliaImagHi, u.juliaImagLo);
+  } else {
+    zr = float2(0.0f, 0.0f);
+    zi = float2(0.0f, 0.0f);
+    cr = px;
+    ci = py;
+
+    // Fast cardioid and period-2 bulb interior skip at shallow zoom levels
+    if (u.scaleHi > 1e-4f) {
+      float rx = cr.x - 0.25f;
+      float iy2 = ci.x * ci.x;
+      float q = rx * rx + iy2;
+      if (q * (q + rx) < 0.249f * iy2) {
+        return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+      }
+      float bx = cr.x + 1.0f;
+      if (bx * bx + iy2 < 0.062f) {
+        return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+      }
+    }
+  }
+
+  float2 zr2 = dsSqr(zr);
+  float2 zi2 = dsSqr(zi);
+  uint n = 0u;
+  bool escaped = false;
+
+  for (; n < u.maxIterations; n++) {
+    if (zr2.x + zi2.x > 16.0f) {
+      escaped = true;
+      break;
+    }
+    float2 zri = dsMul(zr, zi);
+    zi = dsAdd(float2(zri.x * 2.0f, zri.y * 2.0f), ci);
+    zr = dsAdd(dsSub(zr2, zi2), cr);
+    zr2 = dsSqr(zr);
+    zi2 = dsSqr(zi);
+  }
+
+  if (!escaped) {
+    return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+  }
+
+  float modVal = sqrt(zr2.x + zi2.x);
+  float logZn = log2(max(modVal, 1.000001f));
+  float nu = max(0.0f, float(n) + 1.0f - log2(max(logZn, 1e-6f)));
+  return float4(sampleNebulaGradient(nu), 1.0f);
+}
