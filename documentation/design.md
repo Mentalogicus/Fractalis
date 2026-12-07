@@ -39,7 +39,7 @@ flowchart LR
 
 ### Interactive fractal explorer
 
-Lets the user browse and explore Mandelbrot, Julia, and a curated set of other classic escape-time fractals (such as Burning Ship, Tricorn, Multibrot, and Newton) with fast GPU rendering, smooth panning and zooming, and live parameter controls. Specification: not yet specified (first feature in the build order).
+Lets the user explore the Mandelbrot and Julia sets with fast GPU rendering, smooth panning and zooming, live parameter controls (iterations and Julia presets/sliders), a distraction-free Pure Canvas mode, and automatic state restoration. Additional escape-time fractals (Burning Ship, Tricorn, Multibrot, and Newton) will be added in a follow-up fractal-library expansion. Specification: `specifications/interactive-fractal-explorer.md`.
 
 ### Colour palettes
 
