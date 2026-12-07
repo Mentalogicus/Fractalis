@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ControlsPanel — Fractalis Prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    /* ========================================================================
+       ControlsPanel Screen Prototype (Section 3.2)
+       Shows iPad/macOS 300pt right floating inspector & iPhone bottom sheet
+       with interactive live sliders, presets, and copy feedback.
+       ======================================================================== */
+
+    body {
+      min-height: 100vh;
+      background: var(--color-background);
+      color: var(--color-text-primary);
+    }
+
+    .page-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--spacing-md);
+      padding-bottom: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .page-header-left {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .back-link {
+      color: var(--color-primary);
+      text-decoration: none;
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    .subtitle {
+      color: var(--color-text-secondary);
+    }
+
+    .theme-switcher {
+      display: inline-flex;
+      gap: var(--spacing-xs);
+      padding: var(--spacing-xs);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+    }
+
+    .theme-btn {
+      padding: var(--spacing-xs) var(--spacing-md);
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+      transition: background var(--transition-fast), color var(--transition-fast);
+    }
+
+    .theme-btn[aria-pressed="true"] {
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      border-color: color-mix(in srgb, var(--color-primary) 28%, transparent);
+    }
+
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: var(--spacing-lg);
+      align-items: start;
+    }
+
+    .specimen {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+    }
+
+    .specimen-stage {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      box-shadow: 0 12px 32px var(--surface-shadow);
+    }
+
+    .specimen-stage--desktop {
+      height: 540px;
+    }
+
+    .specimen-stage--iphone {
+      width: 390px;
+      max-width: 100%;
+      height: 700px;
+      margin: 0 auto;
+      border-radius: calc(var(--radius-lg) + var(--spacing-sm));
+    }
+
+    .stage-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Shared ControlsPanel styling matching explorer-screen.html */
+    .ControlsPanel {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .ControlsPanel--inspector {
+      top: var(--spacing-md);
+      right: var(--spacing-md);
+      bottom: var(--spacing-md);
+      width: 300px;
+      max-width: calc(100% - var(--spacing-lg));
+      border-radius: var(--radius-lg);
+    }
+
+    .ControlsPanel--sheet {
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 52%;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      border-left: none;
+      border-right: none;
+      border-bottom: none;
+    }
+
+    .ControlsPanel-grabber {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--color-border);
+      margin: var(--spacing-sm) auto 0;
+      flex-shrink: 0;
+    }
+
+    .ControlsPanel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .ControlsPanel--sheet .ControlsPanel-header {
+      padding: var(--spacing-sm) var(--spacing-md);
+    }
+
+    .ControlsPanel-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+
+    .ControlsPanel--sheet .ControlsPanel-close {
+      width: 44px;
+      height: 44px;
+    }
+
+    .ControlsPanel-close svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+    }
+
+    .ControlsPanel-body {
+      padding: var(--spacing-md);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+      flex: 1;
+    }
+
+    .control-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+      padding-bottom: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .control-section:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+    }
+
+    .control-sublabel {
+      color: var(--color-text-secondary);
+    }
+
+    .numeric-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: var(--spacing-xs) var(--spacing-sm);
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--color-border) 35%, transparent);
+      color: var(--color-text-primary);
+    }
+
+    .IterationsSlider-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .IterationsSlider-group.is-disabled .control-sublabel {
+      opacity: 0.55;
+    }
+
+    .JuliaPresetPicker {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      overflow-x: auto;
+      padding: 2px var(--spacing-md) var(--spacing-xs) 0;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-overflow-scrolling: touch;
+      mask-image: linear-gradient(to right, black 86%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, black 86%, transparent 100%);
+    }
+
+    .JuliaPresetPicker::-webkit-scrollbar {
+      display: none;
+    }
+
+    .JuliaPresetPicker-pill {
+      flex-shrink: 0;
+      min-height: 36px;
+      padding: var(--spacing-xs) var(--spacing-md);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-secondary);
+      font-size: var(--text-caption-size);
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+    }
+
+    .ControlsPanel--sheet .JuliaPresetPicker-pill,
+    .ControlsPanel--sheet .PrimaryButton {
+      min-height: 44px;
+    }
+
+    .JuliaPresetPicker-pill[aria-pressed="true"] {
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      border-color: var(--color-primary);
+    }
+
+    .ParameterSlider {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .CoordinatesCard {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+      padding: var(--spacing-md);
+      border-radius: var(--radius-md);
+      background: color-mix(in srgb, var(--color-background) 65%, transparent);
+      border: 1px solid var(--color-border);
+    }
+
+    .CenterReadout {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .CenterReadout-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+    }
+
+    .CenterReadout-key {
+      color: var(--color-text-secondary);
+    }
+
+    .CoordinatesCard-header,
+    .JuliaControls-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      min-height: 28px;
+    }
+
+    .header-action-group {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-xs);
+    }
+
+    .quiet-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+      transition: background var(--transition-fast), color var(--transition-fast);
+    }
+
+    .ControlsPanel--sheet .quiet-icon-btn {
+      width: 44px;
+      height: 44px;
+    }
+
+    .quiet-icon-btn:hover {
+      background: var(--surface-subtle-hover);
+      color: var(--color-primary);
+    }
+
+    .quiet-icon-btn svg {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .ExploreJuliaHereButton {
+      width: 100%;
+      white-space: nowrap;
+      margin-top: var(--spacing-xs);
+    }
+
+    .ExploreJuliaHereButton svg {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .StatusBadge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-xs);
+      padding: 2px var(--spacing-sm);
+      border-radius: var(--radius-sm);
+      background: var(--color-success);
+      color: var(--color-on-success);
+      white-space: nowrap;
+      opacity: 0;
+      transform: scale(0.92);
+      transition: opacity var(--transition-fast), transform var(--transition-fast);
+    }
+
+    .StatusBadge.is-error {
+      background: var(--color-error);
+      color: var(--color-on-error);
+    }
+
+    .StatusBadge.is-visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .StatusBadge svg {
+      width: 13px;
+      height: 13px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Mini ZoomReadout shown on the iPhone half-height canvas preview */
+    .ZoomReadout {
+      position: absolute;
+      left: var(--spacing-sm);
+      bottom: calc(52% + var(--spacing-sm));
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      padding: var(--spacing-xs) var(--spacing-md);
+      border-radius: var(--radius-md);
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="page-header">
+      <div class="page-header-left">
+        <a href="index.html" class="text-caption back-link">&larr; Back to Prototype Gallery</a>
+        <h1 class="text-title">ControlsPanel</h1>
+        <p class="text-body subtitle">
+          300 pt floating right inspector on iPad &amp; macOS; half-height translucent bottom sheet on iPhone so live Julia changes stay visible above.
+        </p>
+      </div>
+
+      <div class="theme-switcher" role="group" aria-label="Appearance mode">
+        <button type="button" class="theme-btn text-caption" data-theme-set="system" aria-pressed="true">System</button>
+        <button type="button" class="theme-btn text-caption" data-theme-set="light" aria-pressed="false">Light</button>
+        <button type="button" class="theme-btn text-caption" data-theme-set="dark" aria-pressed="false">Dark</button>
+      </div>
+    </header>
+
+    <section class="showcase-grid">
+      <!-- Variant 1: iPad & macOS — Mandelbrot (Auto iterations ON) -->
+      <article class="specimen">
+        <div>
+          <h2 class="text-heading">iPad &amp; macOS — Mandelbrot (Auto)</h2>
+          <p class="text-caption subtitle">300 pt right inspector &middot; Quiet Copy icon &middot; One-tap Explore Julia here</p>
+        </div>
+        <div class="specimen-stage specimen-stage--desktop">
+          <canvas class="stage-canvas FractalCanvas" data-component="FractalCanvas" id="canvasMandelbrot"></canvas>
+
+          <aside class="ControlsPanel ControlsPanel--inspector glass-surface" data-component="ControlsPanel" aria-label="Mandelbrot Controls">
+            <div class="ControlsPanel-header">
+              <h3 class="text-heading">Controls</h3>
+              <button type="button" class="ControlsPanel-close" aria-label="Close Controls">
+                <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
+            </div>
+            <div class="ControlsPanel-body">
+              <section class="control-section IterationsControl" data-component="IterationsControl">
+                <div class="control-row">
+                  <span class="text-body">Max iterations</span>
+                  <span class="text-numeric numeric-badge" id="mandelActiveIter">854</span>
+                </div>
+                <div class="control-row AutoIterationsToggle" data-component="AutoIterationsToggle">
+                  <label for="mandelAuto" class="text-caption control-sublabel">Auto (scales with zoom)</label>
+                  <label class="fractalis-switch">
+                    <input type="checkbox" id="mandelAuto" checked>
+                    <span class="fractalis-switch-track"></span>
+                  </label>
+                </div>
+                <div class="IterationsSlider-group is-disabled" id="mandelSliderGroup" data-component="IterationsSlider">
+                  <div class="control-row">
+                    <label for="mandelIterSlider" class="text-caption control-sublabel">Manual limit</label>
+                    <span class="text-numeric control-sublabel" id="mandelManualVal">256</span>
+                  </div>
+                  <input type="range" class="fractalis-slider" id="mandelIterSlider" min="50" max="5000" step="10" value="256" disabled>
+                </div>
+              </section>
+
+              <section class="CoordinatesCard" data-component="CoordinatesCard">
+                <div class="CoordinatesCard-header">
+                  <span class="text-caption CenterReadout-key">Coordinates</span>
+                  <div class="header-action-group">
+                    <span class="StatusBadge text-caption is-visible" id="mandelCopiedBadge">
+                      <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12" /></svg>
+                      Copied
+                    </span>
+                    <button type="button" class="quiet-icon-btn CopyCoordinatesButton" data-component="CopyCoordinatesButton" id="mandelCopyBtn" title="Copy coordinates" aria-label="Copy coordinates">
+                      <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="CenterReadout" data-component="CenterReadout">
+                  <div class="CenterReadout-row">
+                    <span class="text-caption CenterReadout-key">Re</span>
+                    <span class="text-numeric">-0.7436438</span>
+                  </div>
+                  <div class="CenterReadout-row">
+                    <span class="text-caption CenterReadout-key">Im</span>
+                    <span class="text-numeric">+0.1318259</span>
+                  </div>
+                  <div class="CenterReadout-row">
+                    <span class="text-caption CenterReadout-key">Zoom</span>
+                    <span class="text-numeric">4,280&times;</span>
+                  </div>
+                </div>
+                <button type="button" class="PrimaryButton ExploreJuliaHereButton" data-component="ExploreJuliaHereButton" id="mandelExploreJuliaBtn">
+                  <svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" /><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" /></svg>
+                  <span>Explore Julia here</span>
+                </button>
+              </section>
+            </div>
+          </aside>
+        </div>
+      </article>
+
+      <!-- Variant 2: iPad & macOS — Julia (Interactive presets, paste, & sliders) -->
+      <article class="specimen">
+        <div>
+          <h2 class="text-heading">iPad &amp; macOS — Julia (Manual)</h2>
+          <p class="text-caption subtitle">300 pt right inspector &middot; Quiet Paste icon into c &middot; Live presets &amp; sliders</p>
+        </div>
+        <div class="specimen-stage specimen-stage--desktop">
+          <canvas class="stage-canvas FractalCanvas" data-component="FractalCanvas" id="canvasJuliaDesktop"></canvas>
+
+          <aside class="ControlsPanel ControlsPanel--inspector glass-surface" data-component="ControlsPanel" aria-label="Julia Controls">
+            <div class="ControlsPanel-header">
+              <h3 class="text-heading">Controls</h3>
+              <button type="button" class="ControlsPanel-close" aria-label="Close Controls">
+                <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
+            </div>
+            <div class="ControlsPanel-body">
+              <section class="control-section IterationsControl" data-component="IterationsControl">
+                <div class="control-row">
+                  <span class="text-body">Max iterations</span>
+                  <span class="text-numeric numeric-badge" id="juliaDeskActiveIter">320</span>
+                </div>
+                <div class="control-row AutoIterationsToggle" data-component="AutoIterationsToggle">
+                  <label for="juliaDeskAuto" class="text-caption control-sublabel">Auto (scales with zoom)</label>
+                  <label class="fractalis-switch">
+                    <input type="checkbox" id="juliaDeskAuto">
+                    <span class="fractalis-switch-track"></span>
+                  </label>
+                </div>
+                <div class="IterationsSlider-group" id="juliaDeskSliderGroup" data-component="IterationsSlider">
+                  <div class="control-row">
+                    <label for="juliaDeskIterSlider" class="text-caption control-sublabel">Manual limit</label>
+                    <span class="text-numeric control-sublabel" id="juliaDeskManualVal">320</span>
+                  </div>
+                  <input type="range" class="fractalis-slider" id="juliaDeskIterSlider" min="50" max="5000" step="10" value="320">
+                </div>
+              </section>
+
+              <section class="control-section JuliaControls" data-component="JuliaControls">
+                <div class="JuliaControls-header">
+                  <span class="text-body">Julia constant (c)</span>
+                  <div class="header-action-group">
+                    <span class="StatusBadge text-caption" id="juliaDeskPasteBadge">Pasted</span>
+                    <button type="button" class="quiet-icon-btn PasteJuliaConstantButton" data-component="PasteJuliaConstantButton" id="juliaDeskPasteBtn" title="Paste coordinates into c" aria-label="Paste coordinates into Julia constant">
+                      <svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="JuliaPresetPicker" data-component="JuliaPresetPicker" id="juliaDeskPresets"></div>
+
+                <div class="ParameterSlider" data-component="ParameterSlider">
+                  <div class="control-row">
+                    <label for="juliaDeskRe" class="text-caption control-sublabel">Real (c<sub>x</sub>)</label>
+                    <span class="text-numeric numeric-badge" id="juliaDeskReVal">-0.745</span>
+                  </div>
+                  <input type="range" class="fractalis-slider" id="juliaDeskRe" min="-2.0" max="2.0" step="0.001" value="-0.745">
+                </div>
+
+                <div class="ParameterSlider" data-component="ParameterSlider">
+                  <div class="control-row">
+                    <label for="juliaDeskIm" class="text-caption control-sublabel">Imaginary (c<sub>y</sub>)</label>
+                    <span class="text-numeric numeric-badge" id="juliaDeskImVal">+0.186</span>
+                  </div>
+                  <input type="range" class="fractalis-slider" id="juliaDeskIm" min="-2.0" max="2.0" step="0.001" value="0.186">
+                </div>
+              </section>
+
+              <section class="CoordinatesCard" data-component="CoordinatesCard">
+                <div class="CoordinatesCard-header">
+                  <span class="text-caption CenterReadout-key">Coordinates</span>
+                  <div class="header-action-group">
+                    <span class="StatusBadge text-caption" id="juliaDeskCopiedBadge">
+                      <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12" /></svg>
+                      Copied
+                    </span>
+                    <button type="button" class="quiet-icon-btn CopyCoordinatesButton" data-component="CopyCoordinatesButton" id="juliaDeskCopyBtn" title="Copy coordinates" aria-label="Copy coordinates">
+                      <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="CenterReadout" data-component="CenterReadout">
+                  <div class="CenterReadout-row">
+                    <span class="text-caption CenterReadout-key">Re</span>
+                    <span class="text-numeric">+0.0000</span>
+                  </div>
+                  <div class="CenterReadout-row">
+                    <span class="text-caption CenterReadout-key">Im</span>
+                    <span class="text-numeric">+0.0000</span>
+                  </div>
+                  <div class="CenterReadout-row">
+                    <span class="text-caption CenterReadout-key">Zoom</span>
+                    <span class="text-numeric">1.0&times;</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </aside>
+        </div>
+      </article>
+    </section>
+
+    <!-- Variant 3: iPhone Half-Height Bottom Sheet -->
+    <section class="specimen">
+      <div>
+        <h2 class="text-heading">iPhone — Half-Height Translucent Bottom Sheet</h2>
+        <p class="text-caption subtitle">390 pt viewport &middot; 44 pt minimum touch targets &middot; Live Julia preview visible in upper half</p>
+      </div>
+
+      <div class="specimen-stage specimen-stage--iphone">
+        <canvas class="stage-canvas FractalCanvas" data-component="FractalCanvas" id="canvasJuliaPhone"></canvas>
+
+        <div class="ZoomReadout glass-surface" data-component="ZoomReadout">
+          <span class="text-numeric">1.0&times;</span>
+        </div>
+
+        <aside class="ControlsPanel ControlsPanel--sheet glass-surface" data-component="ControlsPanel" aria-label="iPhone Controls Bottom Sheet">
+          <div class="ControlsPanel-grabber" aria-hidden="true"></div>
+          <div class="ControlsPanel-header">
+            <h3 class="text-heading">Controls</h3>
+            <button type="button" class="ControlsPanel-close" aria-label="Close Controls">
+              <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            </button>
+          </div>
+
+          <div class="ControlsPanel-body">
+            <section class="control-section IterationsControl" data-component="IterationsControl">
+              <div class="control-row">
+                <span class="text-body">Max iterations</span>
+                <span class="text-numeric numeric-badge" id="phoneActiveIter">200</span>
+              </div>
+              <div class="control-row AutoIterationsToggle" data-component="AutoIterationsToggle">
+                <label for="phoneAuto" class="text-caption control-sublabel">Auto (scales with zoom)</label>
+                <label class="fractalis-switch">
+                  <input type="checkbox" id="phoneAuto" checked>
+                  <span class="fractalis-switch-track"></span>
+                </label>
+              </div>
+              <div class="IterationsSlider-group is-disabled" id="phoneIterGroup" data-component="IterationsSlider">
+                <div class="control-row">
+                  <label for="phoneIterSlider" class="text-caption control-sublabel">Manual limit</label>
+                  <span class="text-numeric control-sublabel" id="phoneManualVal">256</span>
+                </div>
+                <input type="range" class="fractalis-slider" id="phoneIterSlider" min="50" max="5000" step="10" value="256" disabled>
+              </div>
+            </section>
+
+            <section class="control-section JuliaControls" data-component="JuliaControls">
+              <div class="JuliaControls-header">
+                <span class="text-body">Julia constant (c)</span>
+                <div class="header-action-group">
+                  <span class="StatusBadge text-caption" id="phonePasteBadge">Pasted</span>
+                  <button type="button" class="quiet-icon-btn PasteJuliaConstantButton" data-component="PasteJuliaConstantButton" id="phonePasteBtn" title="Paste coordinates into c" aria-label="Paste coordinates into Julia constant">
+                    <svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="JuliaPresetPicker" data-component="JuliaPresetPicker" id="juliaPhonePresets"></div>
+
+              <div class="ParameterSlider" data-component="ParameterSlider">
+                <div class="control-row">
+                  <label for="juliaPhoneRe" class="text-caption control-sublabel">Real (c<sub>x</sub>)</label>
+                  <span class="text-numeric numeric-badge" id="juliaPhoneReVal">-0.123</span>
+                </div>
+                <input type="range" class="fractalis-slider" id="juliaPhoneRe" min="-2.0" max="2.0" step="0.001" value="-0.123">
+              </div>
+
+              <div class="ParameterSlider" data-component="ParameterSlider">
+                <div class="control-row">
+                  <label for="juliaPhoneIm" class="text-caption control-sublabel">Imaginary (c<sub>y</sub>)</label>
+                  <span class="text-numeric numeric-badge" id="juliaPhoneImVal">+0.745</span>
+                </div>
+                <input type="range" class="fractalis-slider" id="juliaPhoneIm" min="-2.0" max="2.0" step="0.001" value="0.745">
+              </div>
+            </section>
+
+            <section class="CoordinatesCard" data-component="CoordinatesCard">
+              <div class="CoordinatesCard-header">
+                <span class="text-caption CenterReadout-key">Coordinates</span>
+                <div class="header-action-group">
+                  <span class="StatusBadge text-caption" id="phoneCopiedBadge">
+                    <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12" /></svg>
+                    Copied
+                  </span>
+                  <button type="button" class="quiet-icon-btn CopyCoordinatesButton" data-component="CopyCoordinatesButton" id="phoneCopyBtn" title="Copy coordinates" aria-label="Copy coordinates">
+                    <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="CenterReadout" data-component="CenterReadout">
+                <div class="CenterReadout-row">
+                  <span class="text-caption CenterReadout-key">Re</span>
+                  <span class="text-numeric">+0.0000</span>
+                </div>
+                <div class="CenterReadout-row">
+                  <span class="text-caption CenterReadout-key">Im</span>
+                  <span class="text-numeric">+0.0000</span>
+                </div>
+                <div class="CenterReadout-row">
+                  <span class="text-caption CenterReadout-key">Zoom</span>
+                  <span class="text-numeric">1.0&times;</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <script src="fractal-renderer.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      const R = window.FractalisRenderer;
+
+      // Theme switcher
+      const themeBtns = document.querySelectorAll("[data-theme-set]");
+      function setTheme(mode) {
+        if (mode === "light" || mode === "dark") {
+          document.documentElement.setAttribute("data-theme", mode);
+        } else {
+          document.documentElement.removeAttribute("data-theme");
+        }
+        themeBtns.forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeSet === mode ? "true" : "false"));
+      }
+      themeBtns.forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themeSet)));
+      const urlTheme = new URLSearchParams(window.location.search).get("theme");
+      if (urlTheme === "light" || urlTheme === "dark") setTheme(urlTheme);
+
+      function fmt3(v) {
+        return `${v < 0 ? "-" : "+"}${Math.abs(v).toFixed(3)}`;
+      }
+
+      // 1. Mandelbrot desktop card
+      const mandelCanvas = document.getElementById("canvasMandelbrot");
+      const mandelAuto = document.getElementById("mandelAuto");
+      const mandelSlider = document.getElementById("mandelIterSlider");
+      const mandelSliderGroup = document.getElementById("mandelSliderGroup");
+      const mandelActiveIter = document.getElementById("mandelActiveIter");
+      const mandelManualVal = document.getElementById("mandelManualVal");
+
+      function renderMandel() {
+        const isAuto = mandelAuto.checked;
+        mandelSlider.disabled = isAuto;
+        mandelSliderGroup.classList.toggle("is-disabled", isAuto);
+        R.syncSliderFill(mandelSlider);
+        const iters = isAuto ? R.computeAutoIterations(4280) : parseInt(mandelSlider.value, 10);
+        mandelActiveIter.textContent = iters.toLocaleString("en-US");
+        mandelManualVal.textContent = parseInt(mandelSlider.value, 10).toLocaleString("en-US");
+        R.renderFractal(mandelCanvas, {
+          fractal: "mandelbrot",
+          centerReal: -0.7436438,
+          centerImag: 0.1318259,
+          zoom: 4280,
+          maxIterations: iters,
+          resolutionScale: 0.85
+        });
+      }
+      mandelAuto.addEventListener("change", renderMandel);
+      mandelSlider.addEventListener("input", renderMandel);
+
+      // Copy button helper + shared local fallback for Paste demos
+      let lastCopiedText = "Re: -0.7436438, Im: +0.1318259, Zoom: 4,280\u00D7";
+      function wireCopy(btnId, badgeId, text) {
+        const btn = document.getElementById(btnId);
+        const badge = document.getElementById(badgeId);
+        let timer = null;
+        btn.addEventListener("click", () => {
+          lastCopiedText = text;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).catch(() => {});
+          }
+          badge.classList.add("is-visible");
+          clearTimeout(timer);
+          timer = setTimeout(() => badge.classList.remove("is-visible"), 1500);
+        });
+      }
+      wireCopy("mandelCopyBtn", "mandelCopiedBadge", "Re: -0.7436438, Im: +0.1318259, Zoom: 4,280\u00D7");
+      wireCopy("juliaDeskCopyBtn", "juliaDeskCopiedBadge", "Re: +0.0000, Im: +0.0000, Zoom: 1.0\u00D7");
+      wireCopy("phoneCopyBtn", "phoneCopiedBadge", "Re: +0.0000, Im: +0.0000, Zoom: 1.0\u00D7");
+
+      // Interactive Julia helper
+      function wireJuliaDemo(cfg) {
+        const canvas = document.getElementById(cfg.canvasId);
+        const presetsEl = document.getElementById(cfg.presetsId);
+        const reSlider = document.getElementById(cfg.reId);
+        const imSlider = document.getElementById(cfg.imId);
+        const reVal = document.getElementById(cfg.reValId);
+        const imVal = document.getElementById(cfg.imValId);
+        const autoEl = cfg.autoId ? document.getElementById(cfg.autoId) : null;
+        const iterSlider = cfg.iterSliderId ? document.getElementById(cfg.iterSliderId) : null;
+        const iterGroup = cfg.iterGroupId ? document.getElementById(cfg.iterGroupId) : null;
+        const activeIter = cfg.activeIterId ? document.getElementById(cfg.activeIterId) : null;
+        const manualVal = cfg.manualValId ? document.getElementById(cfg.manualValId) : null;
+        const pasteBtn = cfg.pasteBtnId ? document.getElementById(cfg.pasteBtnId) : null;
+        const pasteBadge = cfg.pasteBadgeId ? document.getElementById(cfg.pasteBadgeId) : null;
+        let currentCx = parseFloat(reSlider.value);
+        let currentCy = parseFloat(imSlider.value);
+        let pasteTimer = null;
+
+        R.JULIA_PRESETS.forEach((p) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "JuliaPresetPicker-pill";
+          btn.textContent = p.name;
+          btn.dataset.presetId = p.id;
+          btn.addEventListener("click", () => {
+            currentCx = p.cx;
+            currentCy = p.cy;
+            reSlider.value = String(p.cx);
+            imSlider.value = String(p.cy);
+            update(1.0);
+          });
+          presetsEl.appendChild(btn);
+        });
+
+        function update(scale) {
+          reVal.textContent = R.formatJuliaParam(currentCx);
+          imVal.textContent = R.formatJuliaParam(currentCy);
+          R.syncSliderFill(reSlider);
+          R.syncSliderFill(imSlider);
+
+          presetsEl.querySelectorAll(".JuliaPresetPicker-pill").forEach((pill) => {
+            const p = R.JULIA_PRESETS.find((x) => x.id === pill.dataset.presetId);
+            const match = p && Math.abs(currentCx - p.cx) < 0.0005 && Math.abs(currentCy - p.cy) < 0.0005;
+            pill.setAttribute("aria-pressed", match ? "true" : "false");
+          });
+
+          let iters = 200;
+          if (autoEl && iterSlider) {
+            const isAuto = autoEl.checked;
+            iterSlider.disabled = isAuto;
+            iterGroup.classList.toggle("is-disabled", isAuto);
+            R.syncSliderFill(iterSlider);
+            iters = isAuto ? 200 : parseInt(iterSlider.value, 10);
+            activeIter.textContent = iters.toLocaleString("en-US");
+            manualVal.textContent = parseInt(iterSlider.value, 10).toLocaleString("en-US");
+          }
+
+          R.renderFractal(canvas, {
+            fractal: "julia",
+            centerReal: cfg.centerReal || 0.0,
+            centerImag: cfg.centerImag || 0.0,
+            zoom: 1.0,
+            maxIterations: iters,
+            juliaReal: currentCx,
+            juliaImag: currentCy,
+            resolutionScale: scale
+          });
+        }
+
+        function setConstant(cx, cy) {
+          currentCx = cx;
+          currentCy = cy;
+          reSlider.value = String(cx);
+          imSlider.value = String(cy);
+          update(1.0);
+        }
+
+        reSlider.addEventListener("input", () => {
+          currentCx = parseFloat(reSlider.value);
+          update(0.5);
+        });
+        reSlider.addEventListener("change", () => update(1.0));
+        imSlider.addEventListener("input", () => {
+          currentCy = parseFloat(imSlider.value);
+          update(0.5);
+        });
+        imSlider.addEventListener("change", () => update(1.0));
+        if (autoEl) autoEl.addEventListener("change", () => update(1.0));
+        if (iterSlider) {
+          iterSlider.addEventListener("input", () => update(0.5));
+          iterSlider.addEventListener("change", () => update(1.0));
+        }
+
+        if (pasteBtn && pasteBadge) {
+          pasteBtn.addEventListener("click", async () => {
+            let text = "";
+            if (navigator.clipboard && navigator.clipboard.readText) {
+              try {
+                text = await navigator.clipboard.readText();
+              } catch (_) {
+                text = "";
+              }
+            }
+            if (!text) text = lastCopiedText;
+            const parsed = R.parseCoordinates(text);
+            if (!parsed) {
+              pasteBadge.textContent = "Invalid";
+              pasteBadge.classList.add("is-error", "is-visible");
+              clearTimeout(pasteTimer);
+              pasteTimer = setTimeout(() => pasteBadge.classList.remove("is-visible"), 2000);
+              return;
+            }
+            setConstant(parsed.re, parsed.im);
+            pasteBadge.textContent = "Pasted";
+            pasteBadge.classList.remove("is-error");
+            pasteBadge.classList.add("is-visible");
+            clearTimeout(pasteTimer);
+            pasteTimer = setTimeout(() => pasteBadge.classList.remove("is-visible"), 1500);
+          });
+        }
+
+        update(0.85);
+        return { rerender: () => update(0.85), setConstant };
+      }
+
+      const deskJulia = wireJuliaDemo({
+        canvasId: "canvasJuliaDesktop",
+        presetsId: "juliaDeskPresets",
+        reId: "juliaDeskRe",
+        imId: "juliaDeskIm",
+        reValId: "juliaDeskReVal",
+        imValId: "juliaDeskImVal",
+        autoId: "juliaDeskAuto",
+        iterSliderId: "juliaDeskIterSlider",
+        iterGroupId: "juliaDeskSliderGroup",
+        activeIterId: "juliaDeskActiveIter",
+        manualValId: "juliaDeskManualVal",
+        pasteBtnId: "juliaDeskPasteBtn",
+        pasteBadgeId: "juliaDeskPasteBadge"
+      });
+
+      // Clicking "Explore Julia here" on the Mandelbrot card sends (-0.7436438, +0.1318259) to the adjacent Julia specimen
+      document.getElementById("mandelExploreJuliaBtn").addEventListener("click", () => {
+        deskJulia.setConstant(-0.7436438, 0.1318259);
+      });
+
+      const phoneJulia = wireJuliaDemo({
+        canvasId: "canvasJuliaPhone",
+        presetsId: "juliaPhonePresets",
+        reId: "juliaPhoneRe",
+        imId: "juliaPhoneIm",
+        reValId: "juliaPhoneReVal",
+        imValId: "juliaPhoneImVal",
+        autoId: "phoneAuto",
+        iterSliderId: "phoneIterSlider",
+        iterGroupId: "phoneIterGroup",
+        activeIterId: "phoneActiveIter",
+        manualValId: "phoneManualVal",
+        pasteBtnId: "phonePasteBtn",
+        pasteBadgeId: "phonePasteBadge",
+        centerImag: -0.62 // Shifts Julia centerpiece into the visible upper half above the bottom sheet
+      });
+
+      renderMandel();
+      window.addEventListener("resize", () => {
+        renderMandel();
+        deskJulia.rerender();
+        phoneJulia.rerender();
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -8,11 +8,11 @@ Lets the user explore the Mandelbrot and Julia sets at interactive 60 fps on iOS
 
 - Renders the **Mandelbrot set** and **Julia set** on the GPU using emulated double-float arithmetic for smooth zooming up to `1e12×`.
 - Supports live **Max iterations** control (an **Auto** mode that increases iterations with zoom, or manual control from `50` to `5,000`).
-- Supports live **Julia constant** ($c = c_x + c_y i$) sliders from `-2.0` to `+2.0` plus 5 curated Julia presets.
+- Supports live **Julia constant** ($c = c_x + c_y i$) sliders from `-2.0` to `+2.0`, 5 curated Julia presets, a one-tap **Explore Julia here** jump from Mandelbrot's current center, and quiet clipboard **Copy** / **Paste** for sharing or testing coordinates.
 - Supports natural panning and zooming on iPhone, iPad, and Mac, plus **Step Back** (last 20 views) and **Reset View**.
 - Keeps each fractal's last view and Step Back history independently when switching between Mandelbrot and Julia.
 - Provides a full-bleed canvas with floating translucent controls (half-height bottom sheet on iPhone; collapsible right inspector on iPad and Mac) and a **Pure Canvas** toggle to hide all interface elements.
-- Shows a quiet bottom-left zoom badge on the canvas, and full center coordinates, iteration count, and **Copy coordinates** inside Controls.
+- Shows a quiet bottom-left zoom badge on the canvas, and full center coordinates, iteration count, and quiet **Copy** inside Controls.
 - Renders using one built-in smooth cosmic Nebula gradient (no harsh colour bands).
 - Automatically restores the user's session state across app switches and restarts.
 
@@ -39,8 +39,8 @@ Lets the user explore the Mandelbrot and Julia sets at interactive 60 fps on iOS
 | `zoom` | `4280.0` | Positive `Double` per fractal relative to default span (`1.0×`). Required. Default: `1.0`. Min: `0.25`. Max: `1e12`. Persisted locally. |
 | `iterationMode` | `auto` | Enum: `auto` or `manual`. Required. Default: `auto`. Persisted locally. |
 | `manualIterations` | `512` | Integer. Required when `iterationMode == manual`. Default: `256`. Min: `50`. Max: `5000`. Step: `10`. Persisted locally. |
-| `juliaReal` | `-0.745` | `Double`. Required for Julia. Default: `-0.745` (Seahorse Spiral). Min: `-2.0`. Max: `+2.0`. Step: `0.001`. Persisted locally. |
-| `juliaImag` | `0.186` | `Double`. Required for Julia. Default: `0.186` (Seahorse Spiral). Min: `-2.0`. Max: `+2.0`. Step: `0.001`. Persisted locally. |
+| `juliaReal` | `-0.745` | `Double`. Required for Julia. Default: `-0.745` (Seahorse Spiral). Min: `-2.0`. Max: `+2.0`. Slider step: `0.001` (stores full `Double` precision when set via **Explore Julia here** or **Paste**). Persisted locally. |
+| `juliaImag` | `0.186` | `Double`. Required for Julia. Default: `0.186` (Seahorse Spiral). Min: `-2.0`. Max: `+2.0`. Slider step: `0.001` (stores full `Double` precision when set via **Explore Julia here** or **Paste**). Persisted locally. |
 | `viewHistory` | `[(c, 1.0), (c, 4.2)]` | Ordered stack per fractal of `(centerReal, centerImag, zoom)`. Max 20 entries (oldest dropped). Persisted locally. |
 | `isControlsOpen` | `false` | Boolean. Default: `false` on iPhone, `false` on iPad and Mac. Persisted locally. |
 | `isPureCanvas` | `false` | Boolean. Session-only (always resets to `false` on cold launch). |
@@ -81,12 +81,14 @@ Presented as a half-height translucent bottom sheet on **iPhone** (leaving the u
    - `AutoIterationsToggle` (`Auto`, on by default) showing the computed iteration count in `text-numeric`.
    - `IterationsSlider` (`50` to `5,000`, step `10`, disabled while `Auto` is on) with a `text-numeric` readout.
 3. **`JuliaControls` (shown only when `activeFractal == julia`):**
-   - `JuliaPresetPicker`: horizontal scrollable row of preset pills (`Seahorse Spiral`, `Douady's Rabbit`, `Dendrite`, `San Marco`, `Siegel Disk`). Selecting a preset updates `juliaReal` and `juliaImag` immediately and marks that pill active; dragging either slider away from a preset clears the active preset highlight.
-   - `ParameterSlider` for **Real ($c_x$)** (`-2.000` to `+2.000`) with `text-numeric` value.
+   - Header row with label `"Julia constant (c)"` and a quiet icon-only `PasteJuliaConstantButton` (paste icon, tooltip `"Paste coordinates into c"`) that reads coordinates from the clipboard, clamps them to `[-2.0, +2.0]`, updates `juliaReal` and `juliaImag`, and briefly shows a green `Pasted` badge (`color-success` / `color-on-success`, 1.5 s) or a calm red `Invalid` badge (`color-error` / `color-on-error`, 2 s) if the clipboard does not contain parseable coordinates.
+   - `JuliaPresetPicker`: horizontal scrollable row of preset pills (`Seahorse Spiral`, `Douady's Rabbit`, `Dendrite`, `San Marco`, `Siegel Disk`). Selecting a preset updates `juliaReal` and `juliaImag` immediately and marks that pill active; dragging either slider or pasting/transferring a custom point clears the active preset highlight.
+   - `ParameterSlider` for **Real ($c_x$)** (`-2.000` to `+2.000`) with `text-numeric` value (displays 3 decimal places for slider/preset values, or up to 6 decimal places when set with higher precision from Mandelbrot or Paste).
    - `ParameterSlider` for **Imaginary ($c_y$)** (`-2.000` to `+2.000`) with `text-numeric` value.
 4. **`CoordinatesCard`:**
+   - Header row with `"Coordinates"` caption on the left and a quiet icon-only `CopyCoordinatesButton` (copy icon, tooltip `"Copy coordinates"`) on the right. Tapping it copies `Re: <val>, Im: <val>, Zoom: <val>` to the clipboard and briefly shows a green `Copied` badge (`color-success` / `color-on-success`) for 1.5 seconds.
    - `CenterReadout` displaying `Re`, `Im` (up to 12 decimal places in `text-numeric`), and active `Zoom`.
-   - `CopyCoordinatesButton` (`PrimaryButton` style or subtle tint button) copying `Re: <val>, Im: <val>, Zoom: <val>` to the clipboard and briefly showing a green `Copied` badge (`color-success` / `color-on-success`) for 1.5 seconds.
+   - `ExploreJuliaHereButton` (shown only when `activeFractal == mandelbrot`, styled as `PrimaryButton`): sets `juliaReal` and `juliaImag` to the current Mandelbrot center (clamped to `[-2.0, +2.0]`), saves Julia's previous view onto Julia's `viewHistory`, resets Julia's view to `1.0×` at `(0, 0)`, switches `activeFractal` to `julia`, and closes `ControlsPanel` for an unobstructed full-screen reveal of the new Julia set.
 
 ## 4. Rules
 
@@ -101,7 +103,8 @@ Presented as a half-height translucent bottom sheet on **iPhone** (leaving the u
   - *Zoom:* 2-finger pinch (iOS) or trackpad pinch / scroll wheel (macOS) zooms smoothly around the pinch center or mouse cursor so the point under the user's fingers/cursor stays anchored.
   - *Double-tap / double-click:* Zooms in `2×` centered on the tapped/clicked point (animated smoothly over 220 ms).
   - *macOS keyboard shortcuts:* `+` / `=` zooms in `1.5×`, `-` zooms out `1.5×`, `0` resets view, `⌘Z` steps back, `⌘I` toggles Controls, `H` toggles Pure Canvas.
-- **History snapshots:** A snapshot is pushed onto `viewHistory` when a pan/zoom gesture finishes (not on every intermediate drag frame), before double-tap zoom, and before `Reset View`. Maximum 20 entries per fractal.
+- **Coordinate paste parsing:** `PasteJuliaConstantButton` accepts Fractalis's copied format (`Re: -0.7436438, Im: +0.1318259, Zoom: 4,280×`) as well as plain coordinate pairs (`-0.745, 0.186`, `-0.745 0.186`, or `-0.745 + 0.186i`). Parsed values are clamped to `[-2.0, +2.0]`.
+- **History snapshots:** A snapshot is pushed onto `viewHistory` when a pan/zoom gesture finishes (not on every intermediate drag frame), before double-tap zoom, before `Reset View`, and onto Julia's history before `ExploreJuliaHereButton` resets Julia's view. Maximum 20 entries per fractal.
 - **60 fps responsiveness:** If rendering a full-resolution frame during an active drag, pinch, or Julia slider scrub takes longer than 16 ms, render at `0.5×` resolution during motion and immediately re-render at full native Retina resolution when the gesture ends.
 - **State restoration:** Persist state automatically after gestures settle, when parameters change, and when the app moves to the background. On cold launch, restore all persisted fields except `isPureCanvas`, which always starts `false`.
 
@@ -114,6 +117,8 @@ Presented as a half-height translucent bottom sheet on **iPhone** (leaving the u
 | User taps Step Back with empty history | `StepBackButton` is disabled; `⌘Z` does nothing gracefully. |
 | User rotates iPhone/iPad or resizes Mac window | `centerReal`, `centerImag`, and `zoom` stay anchored; the canvas re-renders at the new aspect ratio with zero distortion. |
 | User taps Copy Coordinates twice rapidly | Clipboard updates and the green `Copied` badge resets its 1.5 s timer cleanly without stacking badges. |
+| User taps Paste into Julia with non-coordinate clipboard text | Parameters remain unchanged and a calm red `Invalid` badge appears for 2 s. |
+| User taps Explore Julia here when Mandelbrot center is outside `[-2.0, +2.0]` | Both components clamp cleanly to `[-2.0, +2.0]`, Julia resets to `1.0×`, and Controls closes cleanly. |
 | Saved state file is missing or corrupted on launch | Falls back silently to default Mandelbrot state (`center = (-0.5, 0.0)`, `zoom = 1.0`, `auto` iterations) without crashing. |
 | Metal GPU device unavailable | Displays `RenderErrorView` explaining that hardware graphics support is required. |
 | User switches from zoomed Mandelbrot to Julia and back | Mandelbrot restores its exact zoomed coordinates and history; Julia keeps its own independent coordinates, parameters, and history. |

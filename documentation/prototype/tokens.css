@@ -1,0 +1,385 @@
+/* ==========================================================================
+   Fractalis Design System — Prototype Tokens
+   1-to-1 mirror of documentation/specifications/design-system.md
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* 2.1 Colours — Light Mode (default) */
+  --color-background: #F8F6FC;
+  --color-surface: #FFFFFF;
+  --color-border: #DED6F0;
+  --color-text-primary: #191229;
+  --color-text-secondary: #594D78;
+  --color-primary: #6D3EC7;
+  --color-on-primary: #FFFFFF;
+  --color-primary-tint: #EDE7FA;
+  --color-error: #C42B23;
+  --color-on-error: #FFFFFF;
+  --color-success: #1A7A4C;
+  --color-on-success: #FFFFFF;
+
+  /* Derived translucent glass surfaces built strictly from named tokens */
+  --surface-translucent: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  --surface-translucent-strong: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  --surface-subtle-hover: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  --surface-shadow: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  --surface-shadow-strong: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+
+  /* 2.2 Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", monospace;
+
+  --text-title-size: 24px;
+  --text-title-weight: 600;
+  --text-title-line: 1.25;
+
+  --text-heading-size: 17px;
+  --text-heading-weight: 600;
+  --text-heading-line: 1.3;
+
+  --text-body-size: 15px;
+  --text-body-weight: 400;
+  --text-body-line: 1.45;
+
+  --text-caption-size: 13px;
+  --text-caption-weight: 400;
+  --text-caption-line: 1.35;
+
+  --text-numeric-size: 13px;
+  --text-numeric-weight: 500;
+  --text-numeric-line: 1.35;
+
+  /* 2.3 Spacing and corners */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  /* Motion */
+  --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-chrome: 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* System Dark Mode */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-background: #0B0915;
+    --color-surface: #151126;
+    --color-border: #2E254B;
+    --color-text-primary: #F3EFFA;
+    --color-text-secondary: #AFA3CC;
+    --color-primary: #B794F6;
+    --color-on-primary: #120C22;
+    --color-primary-tint: #271D45;
+    --color-error: #F78C86;
+    --color-on-error: #1F0807;
+    --color-success: #6EE7A8;
+    --color-on-success: #071F14;
+    --surface-translucent: color-mix(in srgb, var(--color-surface) 86%, transparent);
+    --surface-translucent-strong: color-mix(in srgb, var(--color-surface) 92%, transparent);
+    --surface-subtle-hover: color-mix(in srgb, var(--color-primary) 14%, transparent);
+    --surface-shadow: color-mix(in srgb, var(--color-background) 55%, transparent);
+    --surface-shadow-strong: color-mix(in srgb, var(--color-background) 78%, transparent);
+  }
+}
+
+/* Explicit Dark Mode override for interactive previewing */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-background: #0B0915;
+  --color-surface: #151126;
+  --color-border: #2E254B;
+  --color-text-primary: #F3EFFA;
+  --color-text-secondary: #AFA3CC;
+  --color-primary: #B794F6;
+  --color-on-primary: #120C22;
+  --color-primary-tint: #271D45;
+  --color-error: #F78C86;
+  --color-on-error: #1F0807;
+  --color-success: #6EE7A8;
+  --color-on-success: #071F14;
+  --surface-translucent: color-mix(in srgb, var(--color-surface) 86%, transparent);
+  --surface-translucent-strong: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  --surface-subtle-hover: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  --surface-shadow: color-mix(in srgb, var(--color-background) 55%, transparent);
+  --surface-shadow-strong: color-mix(in srgb, var(--color-background) 78%, transparent);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* Base reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: var(--text-body-line);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Named Typography Classes */
+.text-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-title-size);
+  font-weight: var(--text-title-weight);
+  line-height: var(--text-title-line);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.text-heading {
+  font-family: var(--font-sans);
+  font-size: var(--text-heading-size);
+  font-weight: var(--text-heading-weight);
+  line-height: var(--text-heading-line);
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.text-body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: var(--text-body-line);
+  margin: 0;
+}
+
+.text-caption {
+  font-family: var(--font-sans);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-caption-weight);
+  line-height: var(--text-caption-line);
+  margin: 0;
+}
+
+.text-numeric {
+  font-family: var(--font-mono);
+  font-size: var(--text-numeric-size);
+  font-weight: var(--text-numeric-weight);
+  line-height: var(--text-numeric-line);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared Glass Surface */
+.glass-surface {
+  background: var(--surface-translucent);
+  border: 1px solid var(--color-border);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow: 0 8px 28px var(--surface-shadow);
+}
+
+/* Shared Named Component: PrimaryButton */
+.PrimaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  min-height: 40px;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-body-size);
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform var(--transition-fast), opacity var(--transition-fast), background var(--transition-fast);
+  user-select: none;
+}
+
+.PrimaryButton:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.PrimaryButton:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.PrimaryButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Shared Named Component: ParameterSlider / IterationsSlider track styling */
+.fractalis-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+.fractalis-slider:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fractalis-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--color-primary) 0%,
+    var(--color-primary) var(--slider-pct, 50%),
+    var(--color-border) var(--slider-pct, 50%),
+    var(--color-border) 100%
+  );
+}
+
+.fractalis-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 2px solid var(--color-primary);
+  box-shadow: 0 2px 8px var(--surface-shadow-strong);
+  transition: transform var(--transition-fast);
+}
+
+.fractalis-slider:not(:disabled):hover::-webkit-slider-thumb,
+.fractalis-slider:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+.fractalis-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-border);
+}
+
+.fractalis-slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-primary);
+}
+
+.fractalis-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 2px solid var(--color-primary);
+  box-shadow: 0 2px 8px var(--surface-shadow-strong);
+}
+
+/* Native-style iOS/macOS Switch for AutoIterationsToggle */
+.fractalis-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 46px;
+  height: 28px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.fractalis-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.fractalis-switch-track {
+  width: 46px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--color-border);
+  transition: background var(--transition-fast);
+  position: relative;
+}
+
+.fractalis-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: 0 2px 5px var(--surface-shadow-strong);
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.fractalis-switch input:checked + .fractalis-switch-track {
+  background: var(--color-primary);
+}
+
+.fractalis-switch input:checked + .fractalis-switch-track::after {
+  transform: translateX(18px);
+  background: var(--color-on-primary);
+}
+
+.fractalis-switch input:focus-visible + .fractalis-switch-track {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Subtle pulsing animation for sharpening indicator */
+@keyframes fractalis-pulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+/* Utility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
