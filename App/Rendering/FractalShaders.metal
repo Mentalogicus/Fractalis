@@ -502,3 +502,160 @@ fragment float4 fractalColorFragment(
   float nu = (u.isSmoothColoring != 0u) ? field.x : field.y;
   return float4(samplePaletteGradient(nu, u), 1.0f);
 }
+
+// ============================================================================
+// Chaos Game (IFS / Markov-Chain) GPU Compute Histogram + Colour Pass
+// ============================================================================
+
+struct ChaosRuleGPU {
+  float a;
+  float b;
+  float c;
+  float d;
+  float e;
+  float f;
+  float cdf;
+  float padding;
+};
+
+struct ChaosComputeUniforms {
+  ChaosRuleGPU rules[8];
+  float centerX;
+  float centerY;
+  float invScale;
+  float viewportWidth;
+  float viewportHeight;
+  uint ruleCount;
+  uint stepsPerThread;
+  uint seedOffset;
+  uint width;
+  uint height;
+};
+
+struct ChaosColorUniforms {
+  ColorUniforms base;
+  uint width;
+  uint height;
+  uint coloringMode;     // 0 = Density, 1 = ByTransform
+  int highlightedRule;   // -1 = none, 0..7 = highlight matching rule
+  float normScale;
+  float paddingA;
+  float paddingB;
+  float paddingC;
+};
+
+inline uint chaosPcgNext(thread uint &state) {
+  state = state * 747796405u + 2891336453u;
+  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+
+inline float chaosPcgUnit(thread uint &state) {
+  return float(chaosPcgNext(state)) * 2.3283064365e-10f;
+}
+
+kernel void chaosAccumulateKernel(
+  constant ChaosComputeUniforms &u [[buffer(0)]],
+  device atomic_uint *histogram [[buffer(1)]],
+  uint tid [[thread_position_in_grid]]
+) {
+  if (u.ruleCount == 0u || u.width == 0u || u.height == 0u) {
+    return;
+  }
+
+  uint rng = (tid + 1u) * 1664525u + u.seedOffset * 1013904223u + 374761393u;
+  // Scramble initial state
+  chaosPcgNext(rng);
+
+  float x = (chaosPcgUnit(rng) - 0.5f) * 2.0f;
+  float y = (chaosPcgUnit(rng) - 0.5f) * 2.0f;
+  uint totalSteps = 20u + u.stepsPerThread;
+  float halfW = u.viewportWidth * 0.5f;
+  float halfH = u.viewportHeight * 0.5f;
+
+  for (uint step = 0u; step < totalSteps; step++) {
+    float pick = chaosPcgUnit(rng);
+    uint ruleIdx = u.ruleCount - 1u;
+    for (uint k = 0u; k < u.ruleCount; k++) {
+      if (pick <= u.rules[k].cdf) {
+        ruleIdx = k;
+        break;
+      }
+    }
+
+    ChaosRuleGPU r = u.rules[ruleIdx];
+    float nx = r.a * x + r.b * y + r.e;
+    float ny = r.c * x + r.d * y + r.f;
+    if (!isfinite(nx) || !isfinite(ny) || abs(nx) > 1e4f || abs(ny) > 1e4f) {
+      x = 0.0f;
+      y = 0.0f;
+      continue;
+    }
+    x = nx;
+    y = ny;
+
+    if (step >= 20u) {
+      int px = int(floor(halfW + (x - u.centerX) * u.invScale));
+      int py = int(floor(halfH - (y - u.centerY) * u.invScale));
+      if (px >= 0 && px < int(u.width) && py >= 0 && py < int(u.height)) {
+        uint idx = (uint(py) * u.width + uint(px)) * 2u;
+        atomic_fetch_add_explicit(&histogram[idx], 1u, memory_order_relaxed);
+        atomic_store_explicit(&histogram[idx + 1u], ruleIdx, memory_order_relaxed);
+      }
+    }
+  }
+}
+
+inline float3 chaosRuleAccentColor(uint ruleIdx) {
+  switch (ruleIdx & 7u) {
+    case 0u: return float3(0.220f, 0.741f, 0.973f); // #38BDF8 cyan
+    case 1u: return float3(0.545f, 0.361f, 0.965f); // #8B5CF6 violet
+    case 2u: return float3(0.431f, 0.906f, 0.659f); // #6EE7A8 emerald
+    case 3u: return float3(0.957f, 0.447f, 0.714f); // #F472B6 pink
+    case 4u: return float3(0.984f, 0.749f, 0.141f); // #FBBF24 amber
+    case 5u: return float3(0.973f, 0.443f, 0.443f); // #F87171 coral
+    case 6u: return float3(0.204f, 0.827f, 0.600f); // #34D399 mint
+    default: return float3(0.655f, 0.545f, 0.980f); // #A78BFA lavender
+  }
+}
+
+fragment float4 chaosColorFragment(
+  VertexOut in [[stage_in]],
+  device const uint *histogram [[buffer(0)]],
+  constant ChaosColorUniforms &u [[buffer(1)]]
+) {
+  uint px = min(uint(in.position.x), u.width - 1u);
+  uint py = min(uint(in.position.y), u.height - 1u);
+  uint idx = (py * u.width + px) * 2u;
+  uint count = histogram[idx];
+
+  if (count == 0u) {
+    return float4(u.base.interiorColor.rgb, 1.0f);
+  }
+
+  uint ruleIdx = histogram[idx + 1u];
+  float logNorm = clamp(log2(1.0f + float(count)) / max(u.normScale, 1.0f), 0.0f, 1.0f);
+  float intensity = pow(logNorm, 0.68f);
+
+  if (u.highlightedRule >= 0) {
+    if (int(ruleIdx) == u.highlightedRule) {
+      float3 accent = chaosRuleAccentColor(ruleIdx);
+      return float4(clamp(accent * (0.62f + intensity * 0.58f) + float3(0.10f), 0.0f, 1.0f), 1.0f);
+    }
+    float3 dimmed = samplePaletteGradient(intensity * 26.0f + 4.0f, u.base) * 0.24f;
+    return float4(dimmed, 1.0f);
+  }
+
+  if (u.coloringMode == 1u) {
+    float3 accent = chaosRuleAccentColor(ruleIdx);
+    float3 col = accent * (0.38f + intensity * 0.72f);
+    return float4(clamp(col, 0.0f, 1.0f), 1.0f);
+  }
+
+  float nu = (u.base.isSmoothColoring != 0u)
+    ? (intensity * 28.0f + 3.0f)
+    : (floor(intensity * 10.0f) * 2.8f + 3.0f);
+  float3 paletteCol = samplePaletteGradient(nu, u.base);
+  float3 blended = mix(u.base.interiorColor.rgb, paletteCol, clamp(0.28f + intensity * 0.85f, 0.0f, 1.0f));
+  return float4(blended, 1.0f);
+}

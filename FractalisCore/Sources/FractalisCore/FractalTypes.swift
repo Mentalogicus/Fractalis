@@ -3,11 +3,13 @@ import Foundation
 public enum FractalKind: String, Codable, CaseIterable, Hashable, Sendable {
   case mandelbrot
   case julia
+  case chaos
 
   public var displayName: String {
     switch self {
     case .mandelbrot: "Mandelbrot"
     case .julia: "Julia"
+    case .chaos: "Chaos"
     }
   }
 }
@@ -34,10 +36,17 @@ public struct ViewportState: Codable, Hashable, Sendable {
     log10Zoom: 0.0
   )
 
+  public static let defaultChaos = ViewportState(
+    centerRealBig: .zero,
+    centerImagBig: .zero,
+    log10Zoom: 0.0
+  )
+
   public static func defaultViewport(for kind: FractalKind) -> ViewportState {
     switch kind {
     case .mandelbrot: .defaultMandelbrot
     case .julia: .defaultJulia
+    case .chaos: .defaultChaos
     }
   }
 
@@ -173,14 +182,17 @@ public struct ExplorerState: Codable, Equatable, Sendable {
   public var activeFractal: FractalKind
   public var mandelbrotView: ViewportState
   public var juliaView: ViewportState
+  public var chaosView: ViewportState
   public var mandelbrotHistory: [ViewportState]
   public var juliaHistory: [ViewportState]
+  public var chaosHistory: [ViewportState]
   public var iterationMode: IterationMode
   public var manualIterations: Int
   public var juliaRealBig: BigFloat
   public var juliaImagBig: BigFloat
   public var isControlsOpen: Bool
   public var palette: PaletteSettings
+  public var chaos: ChaosSettings
 
   /// Session-only state: excluded from persistence so cold launch always starts false.
   public var isPureCanvas: Bool
@@ -189,6 +201,9 @@ public struct ExplorerState: Codable, Equatable, Sendable {
   public var isMandelbrotToJuliaActive: Bool
   public var linkedJuliaRealBig: BigFloat
   public var linkedJuliaImagBig: BigFloat
+  public var isChaosPlaying: Bool
+  public var isEditingChaosFrames: Bool
+  public var chaosReplayToken: UInt64
 
   public static let `default` = ExplorerState()
 
@@ -219,8 +234,10 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     activeFractal: FractalKind = .mandelbrot,
     mandelbrotView: ViewportState = .defaultMandelbrot,
     juliaView: ViewportState = .defaultJulia,
+    chaosView: ViewportState = .defaultChaos,
     mandelbrotHistory: [ViewportState] = [],
     juliaHistory: [ViewportState] = [],
+    chaosHistory: [ViewportState] = [],
     iterationMode: IterationMode = .auto,
     manualIterations: Int = 256,
     juliaReal: Double = JuliaPreset.defaultPreset.real,
@@ -229,18 +246,24 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     juliaImagBig: BigFloat? = nil,
     isControlsOpen: Bool = false,
     palette: PaletteSettings = .default,
+    chaos: ChaosSettings = .default,
     isPureCanvas: Bool = false,
     isCyclingPalette: Bool = false,
     isPaletteBarOpen: Bool = false,
     isMandelbrotToJuliaActive: Bool = false,
     linkedJuliaRealBig: BigFloat? = nil,
-    linkedJuliaImagBig: BigFloat? = nil
+    linkedJuliaImagBig: BigFloat? = nil,
+    isChaosPlaying: Bool = true,
+    isEditingChaosFrames: Bool = false,
+    chaosReplayToken: UInt64 = 0
   ) {
     self.activeFractal = activeFractal
     self.mandelbrotView = mandelbrotView
     self.juliaView = juliaView
+    self.chaosView = chaosView
     self.mandelbrotHistory = Array(mandelbrotHistory.suffix(FractalMath.maxHistoryEntries))
     self.juliaHistory = Array(juliaHistory.suffix(FractalMath.maxHistoryEntries))
+    self.chaosHistory = Array(chaosHistory.suffix(FractalMath.maxHistoryEntries))
     self.iterationMode = iterationMode
     self.manualIterations = FractalMath.clampManualIterations(manualIterations)
     if let reBig = juliaRealBig {
@@ -261,12 +284,16 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     }
     self.isControlsOpen = isControlsOpen
     self.palette = palette
+    self.chaos = chaos
     self.isPureCanvas = isPureCanvas
     self.isCyclingPalette = isCyclingPalette
     self.isPaletteBarOpen = isPaletteBarOpen
     self.isMandelbrotToJuliaActive = isMandelbrotToJuliaActive && activeFractal == .mandelbrot
     self.linkedJuliaRealBig = linkedJuliaRealBig ?? self.juliaRealBig
     self.linkedJuliaImagBig = linkedJuliaImagBig ?? self.juliaImagBig
+    self.isChaosPlaying = isChaosPlaying
+    self.isEditingChaosFrames = isEditingChaosFrames
+    self.chaosReplayToken = chaosReplayToken
   }
 
   public var activeViewport: ViewportState {
@@ -274,12 +301,14 @@ public struct ExplorerState: Codable, Equatable, Sendable {
       switch activeFractal {
       case .mandelbrot: mandelbrotView
       case .julia: juliaView
+      case .chaos: chaosView
       }
     }
     set {
       switch activeFractal {
       case .mandelbrot: mandelbrotView = newValue
       case .julia: juliaView = newValue
+      case .chaos: chaosView = newValue
       }
     }
   }
@@ -289,6 +318,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
       switch activeFractal {
       case .mandelbrot: mandelbrotHistory
       case .julia: juliaHistory
+      case .chaos: chaosHistory
       }
     }
     set {
@@ -296,6 +326,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
       switch activeFractal {
       case .mandelbrot: mandelbrotHistory = trimmed
       case .julia: juliaHistory = trimmed
+      case .chaos: chaosHistory = trimmed
       }
     }
   }
@@ -323,8 +354,10 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     case activeFractal
     case mandelbrotView
     case juliaView
+    case chaosView
     case mandelbrotHistory
     case juliaHistory
+    case chaosHistory
     case iterationMode
     case manualIterations
     case juliaReal
@@ -333,6 +366,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     case juliaImagDecimal
     case isControlsOpen
     case palette
+    case chaos
   }
 
   public init(from decoder: Decoder) throws {
@@ -340,12 +374,15 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     let activeFractal = try container.decode(FractalKind.self, forKey: .activeFractal)
     let mandelbrotView = try container.decode(ViewportState.self, forKey: .mandelbrotView)
     let juliaView = try container.decode(ViewportState.self, forKey: .juliaView)
+    let chaosView = try container.decodeIfPresent(ViewportState.self, forKey: .chaosView) ?? .defaultChaos
     let mandelbrotHistory = try container.decode([ViewportState].self, forKey: .mandelbrotHistory)
     let juliaHistory = try container.decode([ViewportState].self, forKey: .juliaHistory)
+    let chaosHistory = try container.decodeIfPresent([ViewportState].self, forKey: .chaosHistory) ?? []
     let iterationMode = try container.decode(IterationMode.self, forKey: .iterationMode)
     let manualIterations = try container.decode(Int.self, forKey: .manualIterations)
     let isControlsOpen = try container.decode(Bool.self, forKey: .isControlsOpen)
     let palette = try container.decodeIfPresent(PaletteSettings.self, forKey: .palette) ?? .default
+    let chaos = try container.decodeIfPresent(ChaosSettings.self, forKey: .chaos) ?? .default
 
     let juliaReStr = try container.decodeIfPresent(String.self, forKey: .juliaRealDecimal)
     let juliaImStr = try container.decodeIfPresent(String.self, forKey: .juliaImagDecimal)
@@ -361,8 +398,10 @@ public struct ExplorerState: Codable, Equatable, Sendable {
       activeFractal: activeFractal,
       mandelbrotView: mandelbrotView,
       juliaView: juliaView,
+      chaosView: chaosView,
       mandelbrotHistory: mandelbrotHistory,
       juliaHistory: juliaHistory,
+      chaosHistory: chaosHistory,
       iterationMode: iterationMode,
       manualIterations: manualIterations,
       juliaReal: legacyRe,
@@ -371,6 +410,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
       juliaImagBig: parsedImBig,
       isControlsOpen: isControlsOpen,
       palette: palette,
+      chaos: chaos,
       isPureCanvas: false,
       isCyclingPalette: false,
       isPaletteBarOpen: false
@@ -382,8 +422,10 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     try container.encode(activeFractal, forKey: .activeFractal)
     try container.encode(mandelbrotView, forKey: .mandelbrotView)
     try container.encode(juliaView, forKey: .juliaView)
+    try container.encode(chaosView, forKey: .chaosView)
     try container.encode(mandelbrotHistory, forKey: .mandelbrotHistory)
     try container.encode(juliaHistory, forKey: .juliaHistory)
+    try container.encode(chaosHistory, forKey: .chaosHistory)
     try container.encode(iterationMode, forKey: .iterationMode)
     try container.encode(manualIterations, forKey: .manualIterations)
     try container.encode(juliaReal, forKey: .juliaReal)
@@ -394,5 +436,6 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     try container.encode(juliaImagBig.toDecimalString(fractionalDigits: digits), forKey: .juliaImagDecimal)
     try container.encode(isControlsOpen, forKey: .isControlsOpen)
     try container.encode(palette, forKey: .palette)
+    try container.encode(chaos, forKey: .chaos)
   }
 }

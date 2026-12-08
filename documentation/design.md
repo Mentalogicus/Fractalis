@@ -55,7 +55,7 @@ Lets the user pick or drag a point near the border of the Mandelbrot set and imm
 
 ### Chaos game (Markov-chain) fractals
 
-Draws point-by-point Iterated Function System fractals — starting with the Barnsley fern and similar classics (such as the Sierpiński triangle and maple leaf) — and lets the user adjust the transformation numbers and probabilities to reshape the result. Specification: not yet specified.
+Draws point-by-point Iterated Function System fractals — starting with the Barnsley fern and similar classics (such as the Sierpiński triangle and maple leaf) — and lets the user adjust the transformation numbers and probabilities to reshape the result. Specification: `specifications/chaos-game-fractals.md`.
 
 ### Bookmarks and still-image export
 

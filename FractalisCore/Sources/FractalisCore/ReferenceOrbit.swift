@@ -165,6 +165,8 @@ public struct ReferenceOrbit: Equatable, Sendable {
       ci = request.juliaImag.withPrecision(bits: bits)
       zr = refRe
       zi = refIm
+    case .chaos:
+      return nil
     }
 
     var points: [Float2Point] = []

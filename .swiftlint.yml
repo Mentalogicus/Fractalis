@@ -69,6 +69,10 @@ identifier_name:
     - r
     - g
     - b
+    - a
+    - d
+    - e
+    - f
     - t
     - re
     - im
