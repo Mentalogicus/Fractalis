@@ -51,10 +51,11 @@ struct ExplorerScreen: View {
           set: { viewModel.setControlsOpen($0) }
         )
       ) {
+        let defaultDetent = PresentationDetent.fraction(0.64)
         ControlsPanel(viewModel: viewModel, showsCloseButton: true)
-          .presentationDetents([.medium, .large])
+          .presentationDetents([defaultDetent, .large])
           .presentationDragIndicator(.visible)
-          .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+          .presentationBackgroundInteraction(.enabled(upThrough: defaultDetent))
           .presentationCornerRadius(DesignTokens.Radius.lg)
           .presentationBackground {
             Rectangle()

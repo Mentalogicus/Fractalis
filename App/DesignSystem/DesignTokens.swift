@@ -57,11 +57,13 @@ struct PrimaryButton: View {
       Group {
         if let systemImage {
           Label(title, systemImage: systemImage)
+            .labelStyle(.titleAndIcon)
         } else {
           Text(title)
         }
       }
       .font(DesignTokens.Typography.body.weight(.semibold))
+      .foregroundStyle(DesignTokens.Colors.onPrimary)
       .frame(maxWidth: .infinity)
     }
     .buttonStyle(.borderedProminent)
