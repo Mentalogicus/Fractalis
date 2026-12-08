@@ -43,7 +43,7 @@ Lets the user explore the Mandelbrot and Julia sets with fast GPU rendering, smo
 
 ### Colour palettes
 
-Provides built-in colour palettes with smooth colouring (blending smoothly between iteration bands instead of harsh stripes) and controls for palette cycling and offset so fractals look vivid at every zoom level. Specification: not yet specified.
+Provides 8 built-in cyclic colour palettes with smooth or banded colouring, interior presets, manual offset and logarithmic density controls, and live animated colour cycling so fractals look vivid at every zoom level. Specification: `specifications/colour-palettes.md`.
 
 ### Deep zoom engine
 

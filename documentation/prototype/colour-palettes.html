@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fractalis — Colour Palettes Prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    body {
+      min-height: 100vh;
+      background: var(--color-background);
+      color: var(--color-text-primary);
+    }
+
+    .page {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .page-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--spacing-md);
+      padding-bottom: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .header-copy {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .eyebrow {
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+
+    .subtitle {
+      color: var(--color-text-secondary);
+      max-width: 720px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      flex-wrap: wrap;
+    }
+
+    .back-link {
+      color: var(--color-primary);
+      text-decoration: none;
+      font-weight: 500;
+      padding: var(--spacing-xs) var(--spacing-sm);
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    .theme-switcher {
+      display: inline-flex;
+      gap: var(--spacing-xs);
+      padding: var(--spacing-xs);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+    }
+
+    .theme-btn {
+      padding: var(--spacing-xs) var(--spacing-md);
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+
+    .theme-btn[aria-pressed="true"] {
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      border-color: color-mix(in srgb, var(--color-primary) 28%, transparent);
+    }
+
+    /* Main interactive showcase grid */
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: 393px minmax(0, 1fr);
+      gap: var(--spacing-lg);
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .showcase-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stack-col {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .frame-block {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+    }
+
+    .frame-caption {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+    }
+
+    /* Phone Shell */
+    .phone-frame {
+      position: relative;
+      border-radius: 36px;
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      background: #06040D;
+      box-shadow: 0 18px 44px var(--surface-shadow-strong);
+      user-select: none;
+    }
+
+    .phone-frame--portrait {
+      width: 393px;
+      height: 760px;
+      max-width: 100%;
+    }
+
+    .phone-frame--landscape {
+      width: 100%;
+      max-width: 780px;
+      height: 365px;
+    }
+
+    .fractal-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Top Liquid Glass Toolbar */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .top-bar--landscape {
+      justify-content: center;
+    }
+
+    .top-bar--landscape .toolbar-actions {
+      position: absolute;
+      right: 0;
+    }
+
+    .glass-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      background: color-mix(in srgb, #1A142D 68%, transparent);
+      border: 1px solid color-mix(in srgb, #FFFFFF 16%, transparent);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+      color: #F3EFFA;
+    }
+
+    .segmented-pill {
+      padding: 4px;
+      gap: 2px;
+    }
+
+    .seg-tab {
+      border: 0;
+      background: transparent;
+      color: #CFC6E5;
+      padding: 7px 15px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .seg-tab[aria-selected="true"] {
+      background: color-mix(in srgb, #0B0915 72%, transparent);
+      color: #FFFFFF;
+    }
+
+    .toolbar-actions {
+      padding: 4px 6px;
+      gap: 2px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: #B794F6;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background var(--transition-fast), opacity var(--transition-fast);
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .icon-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    /* Bottom Overlays */
+    .bottom-overlays {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+      z-index: 6;
+    }
+
+    .bottom-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: var(--spacing-md);
+    }
+
+    .zoom-pill {
+      padding: 8px 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .palette-fab {
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, #FFFFFF 18%, transparent);
+      background: color-mix(in srgb, #1A142D 72%, transparent);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      color: #F3EFFA;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+      transition: transform var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+    }
+
+    .palette-fab[aria-pressed="true"] {
+      background: color-mix(in srgb, #B794F6 24%, #1A142D);
+      border-color: color-mix(in srgb, #B794F6 55%, transparent);
+      color: #B794F6;
+    }
+
+    .palette-fab:active {
+      transform: scale(0.95);
+    }
+
+    /* PaletteOverlayBar */
+    .palette-bar {
+      width: 100%;
+      border-radius: 24px;
+      padding: 14px 16px;
+      background: color-mix(in srgb, #0B0915 78%, transparent);
+      border: 1px solid color-mix(in srgb, #FFFFFF 14%, transparent);
+      backdrop-filter: blur(24px) saturate(165%);
+      -webkit-backdrop-filter: blur(24px) saturate(165%);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      color: #F3EFFA;
+    }
+
+    .palette-bar--landscape {
+      max-width: 560px;
+      padding: 10px 14px;
+      gap: 8px;
+      margin: 0 auto;
+    }
+
+    .palette-bar.is-hidden {
+      display: none;
+    }
+
+    .palette-bar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+    }
+
+    .palette-title-group {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+    }
+
+    .palette-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: #F3EFFA;
+      letter-spacing: -0.01em;
+    }
+
+    .palette-cycling-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, #B794F6 22%, transparent);
+      color: #D6C1FA;
+      display: none;
+    }
+
+    .palette-cycling-badge.is-playing {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .palette-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pill-mini-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, #FFFFFF 12%, transparent);
+      background: color-mix(in srgb, #271D45 68%, transparent);
+      color: #D6C1FA;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .pill-mini-btn[aria-pressed="true"] {
+      background: #B794F6;
+      color: #120C22;
+      border-color: transparent;
+    }
+
+    .pill-close-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      justify-content: center;
+      color: #AFA3CC;
+    }
+
+    /* All 8 swatches in ONE single non-scrolling row */
+    .swatch-row {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 8px;
+      align-items: center;
+      justify-items: center;
+    }
+
+    .palette-swatch {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      padding: 0;
+      cursor: pointer;
+      position: relative;
+      transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+    }
+
+    .palette-swatch:hover {
+      transform: scale(1.08);
+    }
+
+    .palette-swatch[aria-pressed="true"] {
+      border-color: #FFFFFF;
+      box-shadow: 0 0 0 2.5px #B794F6;
+      transform: scale(1.1);
+    }
+
+    /* Sliders inside PaletteOverlayBar */
+    .slider-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-side-by-side {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .compact-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .slider-tag {
+      font-size: 12px;
+      font-weight: 600;
+      color: #AFA3CC;
+      width: 44px;
+      flex-shrink: 0;
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: #F3EFFA;
+      width: 44px;
+      text-align: right;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Controls Sheet / Inspector Card */
+    .controls-card {
+      border-radius: 24px;
+      background: var(--color-background);
+      border: 1px solid var(--color-border);
+      padding: var(--spacing-md);
+      box-shadow: 0 12px 32px var(--surface-shadow);
+      max-width: 380px;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .controls-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .section-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--spacing-xs);
+      color: var(--color-text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .quiet-reset {
+      border: 0;
+      background: transparent;
+      color: var(--color-primary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+    }
+
+    .quiet-reset:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .grouped-box {
+      border-radius: var(--radius-lg);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      overflow: hidden;
+    }
+
+    .grouped-row {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .grouped-row:last-child {
+      border-bottom: 0;
+    }
+
+    .row-inline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+    }
+
+    .native-segment {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--color-border) 55%, transparent);
+    }
+
+    .native-segment button {
+      border: 0;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-weight: 500;
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+
+    .native-segment button[aria-pressed="true"] {
+      background: var(--color-background);
+      color: var(--color-text-primary);
+      box-shadow: 0 1px 4px var(--surface-shadow);
+    }
+
+    /* Palette legend strip */
+    .palette-legend {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: var(--spacing-sm);
+    }
+
+    .legend-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .legend-item[aria-pressed="true"] {
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 1px var(--color-primary);
+    }
+
+    .legend-bar {
+      height: 14px;
+      border-radius: 999px;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div class="header-copy">
+        <span class="text-caption eyebrow">Feature 3 Prototype</span>
+        <h1 class="text-title">Colour Palettes</h1>
+        <p class="text-body subtitle">
+          Interactive prototype for <code>colour-palettes.md</code>. All controls below are live-linked — click any of the 8 cyclic swatches, scrub Offset or Density, press Play to watch live colour cycling, or switch Smooth/Banded and Interior presets in Controls.
+        </p>
+      </div>
+      <div class="header-actions">
+        <a class="back-link text-caption" href="index.html">&larr; Back to Prototype Index</a>
+        <div class="theme-switcher" role="group" aria-label="Appearance mode">
+          <button type="button" class="theme-btn text-caption" data-theme-set="dark" aria-pressed="true">Dark</button>
+          <button type="button" class="theme-btn text-caption" data-theme-set="light" aria-pressed="false">Light</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="showcase-grid">
+      <!-- 1. iPhone Portrait -->
+      <div class="frame-block">
+        <div class="frame-caption">
+          <h2 class="text-heading">iPhone Portrait</h2>
+          <span class="text-caption subtitle">393 pt &middot; Floating PaletteOverlayBar + Bottom-Right Toggle</span>
+        </div>
+        <div class="phone-frame phone-frame--portrait">
+          <canvas id="portraitCanvas" class="fractal-canvas" width="393" height="760"></canvas>
+
+          <div class="top-bar">
+            <div class="glass-pill segmented-pill" role="tablist" aria-label="Fractal switcher">
+              <button class="seg-tab" data-fractal="mandelbrot" aria-selected="true">Mandelbrot</button>
+              <button class="seg-tab" data-fractal="julia" aria-selected="false">Julia</button>
+            </div>
+            <div class="glass-pill toolbar-actions">
+              <button class="icon-btn" disabled aria-label="Step Back">&#x21A9;</button>
+              <button class="icon-btn" aria-label="Reset View">&#x21BA;</button>
+              <button class="icon-btn" aria-label="Toggle Controls">&#x2630;</button>
+            </div>
+          </div>
+
+          <div class="bottom-overlays">
+            <div class="bottom-row">
+              <div class="glass-pill zoom-pill">1.0&times;</div>
+              <button class="palette-fab" id="portraitFab" aria-pressed="true" aria-label="Toggle Palette Bar" title="Colour Palettes">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 12 3Z"/>
+                  <circle cx="7.5" cy="10.5" r="1.1" fill="currentColor"/>
+                  <circle cx="10.5" cy="7.5" r="1.1" fill="currentColor"/>
+                  <circle cx="15" cy="8.5" r="1.1" fill="currentColor"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="palette-bar" id="portraitPaletteBar">
+              <div class="palette-bar-header">
+                <div class="palette-title-group">
+                  <span class="palette-name" data-bind-palette-name>Nebula</span>
+                  <span class="palette-cycling-badge" data-bind-cycling-badge>Cycling</span>
+                </div>
+                <div class="palette-header-actions">
+                  <button class="pill-mini-btn" data-toggle-cycle aria-pressed="false">
+                    <span data-bind-cycle-icon>&#x25B6;</span>
+                    <span data-bind-cycle-label>Cycle</span>
+                  </button>
+                  <button class="pill-mini-btn pill-close-btn" id="portraitCloseBar" aria-label="Close Palette Bar">&#x2715;</button>
+                </div>
+              </div>
+
+              <div class="swatch-row" data-swatch-row></div>
+
+              <div class="slider-stack">
+                <div class="compact-slider-row">
+                  <span class="slider-tag">Offset</span>
+                  <input type="range" class="fractalis-slider" min="0" max="100" step="1" value="0" data-bind-offset>
+                  <span class="slider-val" data-bind-offset-val>0%</span>
+                </div>
+                <div class="compact-slider-row">
+                  <span class="slider-tag">Density</span>
+                  <input type="range" class="fractalis-slider" min="-2" max="3" step="0.05" value="0" data-bind-density>
+                  <span class="slider-val" data-bind-density-val>1.0&times;</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: iPhone Landscape + Controls Panel Colour Section -->
+      <div class="stack-col">
+        <!-- 2. iPhone Landscape -->
+        <div class="frame-block">
+          <div class="frame-caption">
+            <h2 class="text-heading">iPhone Landscape</h2>
+            <span class="text-caption subtitle">Anchored Zoom (left), Compact PaletteOverlayBar (center), Palette Button (right)</span>
+          </div>
+          <div class="phone-frame phone-frame--landscape">
+            <canvas id="landscapeCanvas" class="fractal-canvas" width="780" height="365"></canvas>
+
+            <div class="top-bar top-bar--landscape">
+              <div class="glass-pill segmented-pill" role="tablist" aria-label="Fractal switcher landscape">
+                <button class="seg-tab" data-fractal="mandelbrot" aria-selected="true">Mandelbrot</button>
+                <button class="seg-tab" data-fractal="julia" aria-selected="false">Julia</button>
+              </div>
+              <div class="glass-pill toolbar-actions">
+                <button class="icon-btn" disabled aria-label="Step Back">&#x21A9;</button>
+                <button class="icon-btn" aria-label="Reset View">&#x21BA;</button>
+                <button class="icon-btn" aria-label="Toggle Controls">&#x2630;</button>
+              </div>
+            </div>
+
+            <div class="bottom-overlays">
+              <div class="bottom-row">
+                <div class="glass-pill zoom-pill">1.0&times;</div>
+
+                <div class="palette-bar palette-bar--landscape" id="landscapePaletteBar">
+                  <div class="palette-bar-header">
+                    <div class="palette-title-group">
+                      <span class="palette-name" data-bind-palette-name>Nebula</span>
+                      <span class="palette-cycling-badge" data-bind-cycling-badge>Cycling</span>
+                    </div>
+                    <div class="palette-header-actions">
+                      <button class="pill-mini-btn" data-toggle-cycle aria-pressed="false">
+                        <span data-bind-cycle-icon>&#x25B6;</span>
+                        <span data-bind-cycle-label>Cycle</span>
+                      </button>
+                      <button class="pill-mini-btn pill-close-btn" id="landscapeCloseBar" aria-label="Close Palette Bar">&#x2715;</button>
+                    </div>
+                  </div>
+
+                  <div class="swatch-row" data-swatch-row></div>
+
+                  <div class="slider-side-by-side">
+                    <div class="compact-slider-row">
+                      <span class="slider-tag">Offset</span>
+                      <input type="range" class="fractalis-slider" min="0" max="100" step="1" value="0" data-bind-offset>
+                      <span class="slider-val" data-bind-offset-val>0%</span>
+                    </div>
+                    <div class="compact-slider-row">
+                      <span class="slider-tag">Density</span>
+                      <input type="range" class="fractalis-slider" min="-2" max="3" step="0.05" value="0" data-bind-density>
+                      <span class="slider-val" data-bind-density-val>1.0&times;</span>
+                    </div>
+                  </div>
+                </div>
+
+                <button class="palette-fab" id="landscapeFab" aria-pressed="true" aria-label="Toggle Palette Bar" title="Colour Palettes">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 12 3Z"/>
+                    <circle cx="7.5" cy="10.5" r="1.1" fill="currentColor"/>
+                    <circle cx="10.5" cy="7.5" r="1.1" fill="currentColor"/>
+                    <circle cx="15" cy="8.5" r="1.1" fill="currentColor"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Controls Sheet / Inspector — Colour Section -->
+        <div class="frame-block">
+          <div class="frame-caption">
+            <h2 class="text-heading">ControlsPanel &mdash; Colour Section</h2>
+            <span class="text-caption subtitle">Lives inside the Controls sheet (iPhone) and right inspector (iPad / macOS)</span>
+          </div>
+
+          <div class="controls-card">
+            <div class="controls-header">
+              <span class="text-heading">Controls</span>
+              <span class="text-caption subtitle">Colour section preview</span>
+            </div>
+
+            <div class="section-group">
+              <div class="section-head">
+                <span>Colour</span>
+                <button class="quiet-reset" id="resetColourBtn" disabled>Reset</button>
+              </div>
+
+              <div class="grouped-box">
+                <div class="grouped-row">
+                  <div class="row-inline">
+                    <span class="text-body">Colouring</span>
+                  </div>
+                  <div class="native-segment" role="group" aria-label="Colouring mode">
+                    <button type="button" data-mode="smooth" aria-pressed="true">Smooth</button>
+                    <button type="button" data-mode="banded" aria-pressed="false">Banded</button>
+                  </div>
+                </div>
+
+                <div class="grouped-row">
+                  <div class="row-inline">
+                    <span class="text-body">Interior</span>
+                  </div>
+                  <div class="native-segment" role="group" aria-label="Interior colour">
+                    <button type="button" data-interior="black" aria-pressed="true">Black</button>
+                    <button type="button" data-interior="white" aria-pressed="false">White</button>
+                    <button type="button" data-interior="tinted" aria-pressed="false">Tinted</button>
+                  </div>
+                </div>
+
+                <div class="grouped-row">
+                  <div class="row-inline">
+                    <span class="text-body">Cycle speed</span>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span class="text-numeric" id="speedVal">1.0&times;</span>
+                      <button class="pill-mini-btn" data-toggle-cycle aria-pressed="false">
+                        <span data-bind-cycle-icon>&#x25B6;</span>
+                        <span data-bind-cycle-label>Cycle</span>
+                      </button>
+                    </div>
+                  </div>
+                  <input type="range" class="fractalis-slider" id="speedSlider" min="0.2" max="4.0" step="0.1" value="1.0">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- All 8 Curated Palettes Reference Strip -->
+    <section class="frame-block">
+      <div class="frame-caption">
+        <h2 class="text-heading">All 8 Curated Cyclic Palettes</h2>
+        <span class="text-caption subtitle">Seamless 5-stop cosine gradients wrapping cleanly from 100% back to 0%</span>
+      </div>
+      <div class="palette-legend" id="paletteLegend"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const PALETTES = [
+        { id: "nebula", name: "Nebula", stops: ["#0B0915", "#3D1E7A", "#8B5CF6", "#38BDF8", "#F5E9FF"], tinted: "#06040D" },
+        { id: "classicUltra", name: "Classic Ultra", stops: ["#000764", "#206BCB", "#EDFFFF", "#FFAA00", "#310230"], tinted: "#020518" },
+        { id: "solarFlare", name: "Solar Flare", stops: ["#120408", "#8E1212", "#F97316", "#FACC15", "#FFFBEB"], tinted: "#0E0305" },
+        { id: "abyssalOcean", name: "Abyssal Ocean", stops: ["#030B1A", "#0C4A6E", "#06B6D4", "#67E8F9", "#ECFEFF"], tinted: "#020812" },
+        { id: "neonCyber", name: "Neon Cyber", stops: ["#0D0620", "#D946EF", "#7C3AED", "#22D3EE", "#A7F3D0"], tinted: "#090416" },
+        { id: "goldenHour", name: "Golden Hour", stops: ["#1E102E", "#9D2C56", "#F47261", "#FBBF24", "#FEF3C7"], tinted: "#12081B" },
+        { id: "emeraldMist", name: "Emerald Mist", stops: ["#041510", "#0F5132", "#10B981", "#6EE7B7", "#ECFDF5"], tinted: "#030E0A" },
+        { id: "monochromeInk", name: "Monochrome Ink", stops: ["#09090B", "#3F3F46", "#A1A1AA", "#FAFAFA", "#71717A"], tinted: "#050507" }
+      ];
+
+      function hexToRgb(hex) {
+        const v = parseInt(hex.slice(1), 16);
+        return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+      }
+
+      const parsedPalettes = PALETTES.map(p => ({
+        ...p,
+        rgb: p.stops.map(hexToRgb),
+        tintedRgb: hexToRgb(p.tinted)
+      }));
+
+      const state = {
+        fractal: "mandelbrot",
+        paletteIndex: 0,
+        offset: 0,
+        density: 1.0,
+        mode: "smooth",
+        interior: "black",
+        speed: 1.0,
+        isCycling: false,
+        barOpen: true
+      };
+
+      // Precompute escape grids for instant 60fps recolouring
+      function computeGrid(width, height, fractal) {
+        const smooth = new Float32Array(width * height);
+        const banded = new Float32Array(width * height);
+        const maxIter = 160;
+        const minDim = Math.min(width, height);
+        const scale = 3.0 / minDim;
+        const cx0 = fractal === "mandelbrot" ? -0.5 : 0.0;
+        const cy0 = 0.0;
+        const jr = -0.745, ji = 0.186;
+
+        for (let py = 0; py < height; py++) {
+          const y = cy0 + (height * 0.5 - py) * scale;
+          for (let px = 0; px < width; px++) {
+            const x = cx0 + (px - width * 0.5) * scale;
+            let zr = fractal === "julia" ? x : 0;
+            let zi = fractal === "julia" ? y : 0;
+            const cr = fractal === "julia" ? jr : x;
+            const ci = fractal === "julia" ? ji : y;
+            let n = 0;
+            let zr2 = zr * zr, zi2 = zi * zi;
+            while (n < maxIter && zr2 + zi2 <= 16.0) {
+              zi = 2 * zr * zi + ci;
+              zr = zr2 - zi2 + cr;
+              zr2 = zr * zr;
+              zi2 = zi * zi;
+              n++;
+            }
+            const idx = py * width + px;
+            if (n >= maxIter) {
+              smooth[idx] = -1;
+              banded[idx] = -1;
+            } else {
+              const modVal = Math.sqrt(zr2 + zi2);
+              const logZn = Math.log2(Math.max(modVal, 1.000001));
+              smooth[idx] = Math.max(0, n + 1 - Math.log2(Math.max(logZn, 1e-6)));
+              banded[idx] = n;
+            }
+          }
+        }
+        return { width, height, smooth, banded };
+      }
+
+      const grids = {
+        portrait: {
+          mandelbrot: computeGrid(393, 760, "mandelbrot"),
+          julia: computeGrid(393, 760, "julia")
+        },
+        landscape: {
+          mandelbrot: computeGrid(780, 365, "mandelbrot"),
+          julia: computeGrid(780, 365, "julia")
+        }
+      };
+
+      const pCanvas = document.getElementById("portraitCanvas");
+      const lCanvas = document.getElementById("landscapeCanvas");
+      const pCtx = pCanvas.getContext("2d");
+      const lCtx = lCanvas.getContext("2d");
+      const pImg = pCtx.createImageData(393, 760);
+      const lImg = lCtx.createImageData(780, 365);
+
+      function buildLut(palette) {
+        const size = 1024;
+        const lut = new Uint8Array(size * 3);
+        const c = palette.rgb;
+        for (let i = 0; i < size; i++) {
+          const t = i / size;
+          let a, b, u;
+          if (t < 0.24) { a = c[0]; b = c[1]; u = t / 0.24; }
+          else if (t < 0.50) { a = c[1]; b = c[2]; u = (t - 0.24) / 0.26; }
+          else if (t < 0.74) { a = c[2]; b = c[3]; u = (t - 0.50) / 0.24; }
+          else if (t < 0.90) { a = c[3]; b = c[4]; u = (t - 0.74) / 0.16; }
+          else { a = c[4]; b = c[0]; u = (t - 0.90) / 0.10; }
+          const mu = (1 - Math.cos(u * Math.PI)) * 0.5;
+          lut[i * 3] = Math.round(a[0] + (b[0] - a[0]) * mu);
+          lut[i * 3 + 1] = Math.round(a[1] + (b[1] - a[1]) * mu);
+          lut[i * 3 + 2] = Math.round(a[2] + (b[2] - a[2]) * mu);
+        }
+        return lut;
+      }
+
+      const luts = parsedPalettes.map(buildLut);
+
+      function renderToCanvas(ctx, imgData, grid) {
+        const data = imgData.data;
+        const lut = luts[state.paletteIndex];
+        const pal = parsedPalettes[state.paletteIndex];
+        const interior =
+          state.interior === "white" ? [255, 255, 255] :
+          state.interior === "tinted" ? pal.tintedRgb :
+          [0, 0, 0];
+        const arr = state.mode === "smooth" ? grid.smooth : grid.banded;
+        const freq = 0.032 * state.density;
+        const offset = state.offset;
+        const len = arr.length;
+
+        for (let i = 0; i < len; i++) {
+          const nu = arr[i];
+          const p = i * 4;
+          if (nu < 0) {
+            data[p] = interior[0];
+            data[p + 1] = interior[1];
+            data[p + 2] = interior[2];
+            data[p + 3] = 255;
+          } else {
+            let t = (nu * freq + offset) % 1;
+            if (t < 0) t += 1;
+            const li = ((t * 1024) | 0) * 3;
+            data[p] = lut[li];
+            data[p + 1] = lut[li + 1];
+            data[p + 2] = lut[li + 2];
+            data[p + 3] = 255;
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      function renderAll() {
+        renderToCanvas(pCtx, pImg, grids.portrait[state.fractal]);
+        renderToCanvas(lCtx, lImg, grids.landscape[state.fractal]);
+      }
+
+      function swatchGradient(stops) {
+        return `linear-gradient(135deg, ${stops[0]} 0%, ${stops[1]} 28%, ${stops[2]} 55%, ${stops[3]} 80%, ${stops[4]} 100%)`;
+      }
+
+      // Build swatch buttons & legend
+      document.querySelectorAll("[data-swatch-row]").forEach(row => {
+        PALETTES.forEach((p, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "palette-swatch";
+          btn.style.background = swatchGradient(p.stops);
+          btn.setAttribute("aria-label", p.name);
+          btn.title = p.name;
+          btn.dataset.paletteIdx = idx;
+          btn.addEventListener("click", () => {
+            state.paletteIndex = idx;
+            syncUI();
+            renderAll();
+          });
+          row.appendChild(btn);
+        });
+      });
+
+      const legend = document.getElementById("paletteLegend");
+      PALETTES.forEach((p, idx) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "legend-item";
+        item.dataset.paletteIdx = idx;
+        item.innerHTML = `<div class="legend-bar" style="background:${swatchGradient(p.stops)}"></div><span class="text-caption" style="font-weight:600">${p.name}</span>`;
+        item.addEventListener("click", () => {
+          state.paletteIndex = idx;
+          syncUI();
+          renderAll();
+        });
+        legend.appendChild(item);
+      });
+
+      function formatDensity(d) {
+        return d < 1.0 ? `${d.toFixed(2)}\u00d7` : `${d.toFixed(1)}\u00d7`;
+      }
+
+      function setSliderPct(el) {
+        const min = parseFloat(el.min), max = parseFloat(el.max), val = parseFloat(el.value);
+        el.style.setProperty("--slider-pct", `${((val - min) / (max - min)) * 100}%`);
+      }
+
+      function syncUI() {
+        const pal = PALETTES[state.paletteIndex];
+        document.querySelectorAll("[data-bind-palette-name]").forEach(el => el.textContent = pal.name);
+        document.querySelectorAll("[data-palette-idx]").forEach(el => {
+          el.setAttribute("aria-pressed", Number(el.dataset.paletteIdx) === state.paletteIndex ? "true" : "false");
+        });
+        document.querySelectorAll("[data-bind-offset]").forEach(el => {
+          el.value = Math.round(state.offset * 100);
+          setSliderPct(el);
+        });
+        document.querySelectorAll("[data-bind-offset-val]").forEach(el => {
+          el.textContent = `${Math.round(state.offset * 100)}%`;
+        });
+        document.querySelectorAll("[data-bind-density]").forEach(el => {
+          el.value = Math.log2(state.density).toFixed(2);
+          setSliderPct(el);
+        });
+        document.querySelectorAll("[data-bind-density-val]").forEach(el => {
+          el.textContent = formatDensity(state.density);
+        });
+        document.querySelectorAll("[data-toggle-cycle]").forEach(el => {
+          el.setAttribute("aria-pressed", state.isCycling ? "true" : "false");
+        });
+        document.querySelectorAll("[data-bind-cycle-icon]").forEach(el => {
+          el.textContent = state.isCycling ? "\u23F8" : "\u25B6";
+        });
+        document.querySelectorAll("[data-bind-cycle-label]").forEach(el => {
+          el.textContent = state.isCycling ? "Pause" : "Cycle";
+        });
+        document.querySelectorAll("[data-bind-cycling-badge]").forEach(el => {
+          el.classList.toggle("is-playing", state.isCycling);
+        });
+        document.querySelectorAll("[data-mode]").forEach(el => {
+          el.setAttribute("aria-pressed", el.dataset.mode === state.mode ? "true" : "false");
+        });
+        document.querySelectorAll("[data-interior]").forEach(el => {
+          el.setAttribute("aria-pressed", el.dataset.interior === state.interior ? "true" : "false");
+        });
+        document.querySelectorAll("[data-fractal]").forEach(el => {
+          el.setAttribute("aria-selected", el.dataset.fractal === state.fractal ? "true" : "false");
+        });
+        const speedSlider = document.getElementById("speedSlider");
+        speedSlider.value = state.speed.toFixed(1);
+        setSliderPct(speedSlider);
+        document.getElementById("speedVal").textContent = `${state.speed.toFixed(1)}\u00d7`;
+
+        const isDefault =
+          state.paletteIndex === 0 &&
+          Math.round(state.offset * 100) === 0 &&
+          Math.abs(state.density - 1.0) < 0.02 &&
+          state.mode === "smooth" &&
+          state.interior === "black" &&
+          Math.abs(state.speed - 1.0) < 0.05;
+        document.getElementById("resetColourBtn").disabled = isDefault && !state.isCycling;
+
+        document.getElementById("portraitPaletteBar").classList.toggle("is-hidden", !state.barOpen);
+        document.getElementById("landscapePaletteBar").classList.toggle("is-hidden", !state.barOpen);
+        document.getElementById("portraitFab").setAttribute("aria-pressed", state.barOpen ? "true" : "false");
+        document.getElementById("landscapeFab").setAttribute("aria-pressed", state.barOpen ? "true" : "false");
+      }
+
+      // Wire controls
+      document.querySelectorAll("[data-bind-offset]").forEach(el => {
+        el.addEventListener("input", () => {
+          state.isCycling = false;
+          state.offset = Number(el.value) / 100;
+          syncUI();
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll("[data-bind-density]").forEach(el => {
+        el.addEventListener("input", () => {
+          state.density = Math.pow(2, Number(el.value));
+          syncUI();
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll("[data-toggle-cycle]").forEach(el => {
+        el.addEventListener("click", () => {
+          state.isCycling = !state.isCycling;
+          syncUI();
+        });
+      });
+
+      document.querySelectorAll("[data-mode]").forEach(el => {
+        el.addEventListener("click", () => {
+          state.mode = el.dataset.mode;
+          syncUI();
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll("[data-interior]").forEach(el => {
+        el.addEventListener("click", () => {
+          state.interior = el.dataset.interior;
+          syncUI();
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll("[data-fractal]").forEach(el => {
+        el.addEventListener("click", () => {
+          state.fractal = el.dataset.fractal;
+          syncUI();
+          renderAll();
+        });
+      });
+
+      document.getElementById("speedSlider").addEventListener("input", e => {
+        state.speed = Number(e.target.value);
+        syncUI();
+      });
+
+      document.getElementById("resetColourBtn").addEventListener("click", () => {
+        state.paletteIndex = 0;
+        state.offset = 0;
+        state.density = 1.0;
+        state.mode = "smooth";
+        state.interior = "black";
+        state.speed = 1.0;
+        state.isCycling = false;
+        syncUI();
+        renderAll();
+      });
+
+      function toggleBar(force) {
+        state.barOpen = typeof force === "boolean" ? force : !state.barOpen;
+        syncUI();
+      }
+      document.getElementById("portraitFab").addEventListener("click", () => toggleBar());
+      document.getElementById("landscapeFab").addEventListener("click", () => toggleBar());
+      document.getElementById("portraitCloseBar").addEventListener("click", () => toggleBar(false));
+      document.getElementById("landscapeCloseBar").addEventListener("click", () => toggleBar(false));
+
+      document.querySelectorAll("[data-theme-set]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.documentElement.setAttribute("data-theme", btn.dataset.themeSet);
+          document.querySelectorAll("[data-theme-set]").forEach(b => {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+        });
+      });
+
+      // Display-linked live cycling loop
+      let lastTime = performance.now();
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        if (state.isCycling) {
+          state.offset = (state.offset + dt * 0.15 * state.speed) % 1.0;
+          syncUI();
+          renderAll();
+        }
+        requestAnimationFrame(tick);
+      }
+
+      syncUI();
+      renderAll();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 #include <metal_stdlib>
 using namespace metal;
 
-struct FractalUniforms {
+struct EscapeUniforms {
   float centerRealHi;
   float centerRealLo;
   float centerImagHi;
@@ -16,6 +16,19 @@ struct FractalUniforms {
   float viewportHeight;
   uint maxIterations;
   uint fractalKind; // 0 = Mandelbrot, 1 = Julia
+};
+
+struct ColorUniforms {
+  float paletteOffset;
+  float paletteDensity;
+  uint isSmoothColoring; // 1 = Smooth, 0 = Banded
+  uint padding0;
+  float4 stop0;
+  float4 stop1;
+  float4 stop2;
+  float4 stop3;
+  float4 stop4;
+  float4 interiorColor;
 };
 
 struct VertexOut {
@@ -85,37 +98,12 @@ inline float2 dsSqr(float2 a) {
   return quickTwoSum(p.x, p.y);
 }
 
-inline float3 cosineLerp(float3 a, float3 b, float t) {
-  float mu = (1.0f - cos(t * 3.14159265359f)) * 0.5f;
-  return mix(a, b, mu);
-}
-
-inline float3 sampleNebulaGradient(float nu) {
-  const float3 c0 = float3(11.0f, 9.0f, 21.0f) / 255.0f;      // #0B0915
-  const float3 c1 = float3(61.0f, 30.0f, 122.0f) / 255.0f;    // #3D1E7A
-  const float3 c2 = float3(139.0f, 92.0f, 246.0f) / 255.0f;   // #8B5CF6
-  const float3 c3 = float3(56.0f, 189.0f, 248.0f) / 255.0f;   // #38BDF8
-  const float3 c4 = float3(245.0f, 233.0f, 255.0f) / 255.0f;  // #F5E9FF
-
-  float t = fract(nu * 0.032f);
-  if (t < 0.24f) {
-    return cosineLerp(c0, c1, t / 0.24f);
-  } else if (t < 0.50f) {
-    return cosineLerp(c1, c2, (t - 0.24f) / 0.26f);
-  } else if (t < 0.74f) {
-    return cosineLerp(c2, c3, (t - 0.50f) / 0.24f);
-  } else if (t < 0.90f) {
-    return cosineLerp(c3, c4, (t - 0.74f) / 0.16f);
-  } else {
-    return cosineLerp(c4, c0, (t - 0.90f) / 0.10f);
-  }
-}
-
-fragment float4 fractalFragment(
+// Pass 1: Compute and cache (smoothNu, bandedNu) into an offscreen RG32Float texture.
+// Interior pixels store (-1.0, -1.0). Only re-runs when fractal geometry or iterations change.
+fragment float2 fractalEscapeFragment(
   VertexOut in [[stage_in]],
-  constant FractalUniforms &u [[buffer(0)]]
+  constant EscapeUniforms &u [[buffer(0)]]
 ) {
-  // Pixel offset from viewport center (y flips downward in screen coordinates)
   float dx = in.position.x - (u.viewportWidth * 0.5f);
   float dy = (u.viewportHeight * 0.5f) - in.position.y;
 
@@ -145,11 +133,11 @@ fragment float4 fractalFragment(
       float iy2 = ci.x * ci.x;
       float q = rx * rx + iy2;
       if (q * (q + rx) < 0.249f * iy2) {
-        return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+        return float2(-1.0f, -1.0f);
       }
       float bx = cr.x + 1.0f;
       if (bx * bx + iy2 < 0.062f) {
-        return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+        return float2(-1.0f, -1.0f);
       }
     }
   }
@@ -172,11 +160,57 @@ fragment float4 fractalFragment(
   }
 
   if (!escaped) {
-    return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+    return float2(-1.0f, -1.0f);
   }
 
   float modVal = sqrt(zr2.x + zi2.x);
   float logZn = log2(max(modVal, 1.000001f));
-  float nu = max(0.0f, float(n) + 1.0f - log2(max(logZn, 1e-6f)));
-  return float4(sampleNebulaGradient(nu), 1.0f);
+  float smoothNu = max(0.0f, float(n) + 1.0f - log2(max(logZn, 1e-6f)));
+  return float2(smoothNu, float(n));
+}
+
+inline float3 cosineLerp(float3 a, float3 b, float t) {
+  float mu = (1.0f - cos(t * 3.14159265359f)) * 0.5f;
+  return mix(a, b, mu);
+}
+
+inline float3 samplePaletteGradient(float nu, constant ColorUniforms &u) {
+  float3 c0 = u.stop0.rgb;
+  float3 c1 = u.stop1.rgb;
+  float3 c2 = u.stop2.rgb;
+  float3 c3 = u.stop3.rgb;
+  float3 c4 = u.stop4.rgb;
+
+  float t = fract(nu * 0.032f * u.paletteDensity + u.paletteOffset);
+  if (t < 0.24f) {
+    return cosineLerp(c0, c1, t / 0.24f);
+  } else if (t < 0.50f) {
+    return cosineLerp(c1, c2, (t - 0.24f) / 0.26f);
+  } else if (t < 0.74f) {
+    return cosineLerp(c2, c3, (t - 0.50f) / 0.24f);
+  } else if (t < 0.90f) {
+    return cosineLerp(c3, c4, (t - 0.74f) / 0.16f);
+  } else {
+    return cosineLerp(c4, c0, (t - 0.90f) / 0.10f);
+  }
+}
+
+// Pass 2: Lightweight colour mapping from the cached escape-time field.
+// Runs at full display refresh rate for live colour cycling, palette switching,
+// offset/density scrubbing, Smooth/Banded toggling, and interior changes.
+fragment float4 fractalColorFragment(
+  VertexOut in [[stage_in]],
+  texture2d<float, access::read> escapeField [[texture(0)]],
+  constant ColorUniforms &u [[buffer(0)]]
+) {
+  uint2 coord = uint2(in.position.xy);
+  uint2 maxCoord = uint2(escapeField.get_width() - 1u, escapeField.get_height() - 1u);
+  float2 field = escapeField.read(min(coord, maxCoord)).rg;
+
+  if (field.x < 0.0f) {
+    return float4(u.interiorColor.rgb, 1.0f);
+  }
+
+  float nu = (u.isSmoothColoring != 0u) ? field.x : field.y;
+  return float4(samplePaletteGradient(nu, u), 1.0f);
 }

@@ -22,6 +22,9 @@ final class ExplorerViewModel {
   private let store: ExplorerStateStore
 
   private(set) var state: ExplorerState
+  /// Updated independently during live colour cycling so 60–120fps ticks do not
+  /// trigger toolbar or full-screen SwiftUI re-evaluations (preserving touch responsiveness).
+  private(set) var livePaletteOffset: Double
   private(set) var isMetalAvailable: Bool
   private(set) var isSharpening = false
   private(set) var isZoomLimitToastVisible = false
@@ -40,6 +43,7 @@ final class ExplorerViewModel {
     let loaded = store.load()
     self.engine = ExplorerEngine(state: loaded)
     self.state = loaded
+    self.livePaletteOffset = loaded.palette.offset
     self.isMetalAvailable = MTLCreateSystemDefaultDevice() != nil
   }
 
@@ -50,6 +54,8 @@ final class ExplorerViewModel {
       maxIterations: state.activeIterations,
       juliaReal: state.juliaReal,
       juliaImag: state.juliaImag,
+      palette: state.palette,
+      isCyclingPalette: state.isCyclingPalette,
       isInteracting: isInteracting
     )
   }
@@ -72,6 +78,22 @@ final class ExplorerViewModel {
 
   var formattedJuliaImag: String {
     FractalMath.formatJuliaParameter(state.juliaImag)
+  }
+
+  var activePalette: FractalPalette {
+    state.palette.activePalette
+  }
+
+  var formattedPaletteOffset: String {
+    PaletteSettings.formatOffset(livePaletteOffset)
+  }
+
+  var formattedPaletteDensity: String {
+    PaletteSettings.formatDensity(state.palette.density)
+  }
+
+  var formattedCycleSpeed: String {
+    PaletteSettings.formatCycleSpeed(state.palette.cycleSpeed)
   }
 
   func markMetalUnavailable() {
@@ -226,16 +248,63 @@ final class ExplorerViewModel {
     showPasteBadge(.pasted, durationMs: 1500)
   }
 
-  func toggleControls() {
-    apply(engine.toggleControls())
+  func toggleControls(isCompactSheet: Bool = false) {
+    apply(engine.toggleControls(isCompactSheet: isCompactSheet))
   }
 
-  func setControlsOpen(_ isOpen: Bool) {
-    apply(engine.setControlsOpen(isOpen))
+  func setControlsOpen(_ isOpen: Bool, isCompactSheet: Bool = false) {
+    apply(engine.setControlsOpen(isOpen, isCompactSheet: isCompactSheet))
   }
 
   func togglePureCanvas() {
     apply(engine.togglePureCanvas())
+  }
+
+  func selectPalette(_ id: FractalPaletteID) {
+    apply(engine.selectPalette(id))
+  }
+
+  func setPaletteOffset(_ value: Double, isEditing: Bool) {
+    apply(engine.setPaletteOffset(value), persist: !isEditing)
+  }
+
+  func advancePaletteCycle(deltaTime: Double) -> Double {
+    engine.advancePaletteCycle(deltaTime: deltaTime)
+    let offset = engine.state.palette.offset
+    livePaletteOffset = offset
+    return offset
+  }
+
+  func setPaletteDensity(_ value: Double, isEditing: Bool) {
+    apply(engine.setPaletteDensity(value), persist: !isEditing)
+  }
+
+  func setColoringMode(_ mode: ColoringMode) {
+    apply(engine.setColoringMode(mode))
+  }
+
+  func setInteriorStyle(_ style: InteriorStyle) {
+    apply(engine.setInteriorStyle(style))
+  }
+
+  func setCycleSpeed(_ value: Double, isEditing: Bool) {
+    apply(engine.setCycleSpeed(value), persist: !isEditing)
+  }
+
+  func togglePaletteCycling() {
+    apply(engine.togglePaletteCycling())
+  }
+
+  func togglePaletteBar(isCompactSheet: Bool = false) {
+    apply(engine.togglePaletteBar(isCompactSheet: isCompactSheet))
+  }
+
+  func setPaletteBarOpen(_ isOpen: Bool, isCompactSheet: Bool = false) {
+    apply(engine.setPaletteBarOpen(isOpen, isCompactSheet: isCompactSheet))
+  }
+
+  func resetPaletteSettings() {
+    apply(engine.resetPaletteSettings())
   }
 
   func persistState() {
@@ -244,6 +313,7 @@ final class ExplorerViewModel {
 
   private func apply(_ result: ExplorerTransitionResult, persist: Bool = true) {
     state = engine.state
+    livePaletteOffset = engine.state.palette.offset
     if result.hitMaxZoomLimit {
       showZoomLimitToast()
     }

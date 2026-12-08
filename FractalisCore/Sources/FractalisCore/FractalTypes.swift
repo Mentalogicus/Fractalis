@@ -83,9 +83,12 @@ public struct ExplorerState: Codable, Equatable, Sendable {
   public var juliaReal: Double
   public var juliaImag: Double
   public var isControlsOpen: Bool
+  public var palette: PaletteSettings
 
   /// Session-only state: excluded from persistence so cold launch always starts false.
   public var isPureCanvas: Bool
+  public var isCyclingPalette: Bool
+  public var isPaletteBarOpen: Bool
 
   public static let `default` = ExplorerState()
 
@@ -100,7 +103,10 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     juliaReal: Double = JuliaPreset.defaultPreset.real,
     juliaImag: Double = JuliaPreset.defaultPreset.imag,
     isControlsOpen: Bool = false,
-    isPureCanvas: Bool = false
+    palette: PaletteSettings = .default,
+    isPureCanvas: Bool = false,
+    isCyclingPalette: Bool = false,
+    isPaletteBarOpen: Bool = false
   ) {
     self.activeFractal = activeFractal
     self.mandelbrotView = mandelbrotView
@@ -112,7 +118,10 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     self.juliaReal = FractalMath.clampJuliaParameter(juliaReal)
     self.juliaImag = FractalMath.clampJuliaParameter(juliaImag)
     self.isControlsOpen = isControlsOpen
+    self.palette = palette
     self.isPureCanvas = isPureCanvas
+    self.isCyclingPalette = isCyclingPalette
+    self.isPaletteBarOpen = isPaletteBarOpen
   }
 
   public var activeViewport: ViewportState {
@@ -176,6 +185,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     case juliaReal
     case juliaImag
     case isControlsOpen
+    case palette
   }
 
   public init(from decoder: Decoder) throws {
@@ -190,6 +200,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     let juliaReal = try container.decode(Double.self, forKey: .juliaReal)
     let juliaImag = try container.decode(Double.self, forKey: .juliaImag)
     let isControlsOpen = try container.decode(Bool.self, forKey: .isControlsOpen)
+    let palette = try container.decodeIfPresent(PaletteSettings.self, forKey: .palette) ?? .default
 
     self.init(
       activeFractal: activeFractal,
@@ -202,7 +213,10 @@ public struct ExplorerState: Codable, Equatable, Sendable {
       juliaReal: juliaReal,
       juliaImag: juliaImag,
       isControlsOpen: isControlsOpen,
-      isPureCanvas: false
+      palette: palette,
+      isPureCanvas: false,
+      isCyclingPalette: false,
+      isPaletteBarOpen: false
     )
   }
 }

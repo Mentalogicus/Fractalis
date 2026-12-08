@@ -30,7 +30,7 @@ public struct ComplexPoint: Equatable, Sendable {
   }
 }
 
-public struct RGBColor: Equatable, Sendable {
+public struct RGBColor: Hashable, Sendable {
   public var r: Double
   public var g: Double
   public var b: Double

@@ -43,6 +43,9 @@ struct ControlsPanel: View {
       IterationsControl(viewModel: viewModel)
         .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
 
+      ColourControls(viewModel: viewModel)
+        .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
+
       if viewModel.state.activeFractal == .julia {
         JuliaControls(viewModel: viewModel)
           .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
