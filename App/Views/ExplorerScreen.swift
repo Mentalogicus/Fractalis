@@ -301,37 +301,80 @@ struct JuliaOverlayBar: View {
   }
 
   private var presetMenu: some View {
-    Menu {
-      ForEach(JuliaPreset.curated) { preset in
-        Button {
-          viewModel.selectJuliaPreset(preset)
-        } label: {
-          if preset == viewModel.state.matchingJuliaPreset {
-            Label(preset.name, systemImage: "checkmark")
-          } else {
-            Text(preset.name)
+    #if os(iOS)
+      presetPillLabel
+        .accessibilityHidden(true)
+        .overlay {
+          Menu {
+            presetMenuItems
+          } label: {
+            Color.clear
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .contentShape(Capsule())
           }
+          .buttonStyle(.plain)
+          .menuIndicator(.hidden)
+          .accessibilityLabel("Julia preset, \(activePresetTitle)")
+        }
+    #else
+      Menu {
+        presetMenuItems
+      } label: {
+        presetPillLabel
+      }
+      .menuStyle(.borderlessButton)
+      .menuIndicator(.hidden)
+      .fixedSize()
+    #endif
+  }
+
+  @ViewBuilder
+  private var presetMenuItems: some View {
+    ForEach(JuliaPreset.curated) { preset in
+      Button {
+        viewModel.selectJuliaPreset(preset)
+      } label: {
+        if preset == viewModel.state.matchingJuliaPreset {
+          Label(preset.name, systemImage: "checkmark")
+        } else {
+          Text(preset.name)
         }
       }
-    } label: {
-      HStack(spacing: DesignTokens.Spacing.xs) {
-        Image(systemName: "sparkles")
-          .font(DesignTokens.Typography.caption)
+    }
+  }
+
+  private var presetPillLabel: some View {
+    HStack(spacing: DesignTokens.Spacing.xs) {
+      Image(systemName: "sparkles")
+        .font(DesignTokens.Typography.caption)
+
+      ZStack(alignment: .leading) {
+        ForEach(JuliaPreset.curated) { preset in
+          Text(preset.name)
+            .font(DesignTokens.Typography.caption.weight(.semibold))
+            .lineLimit(1)
+            .hidden()
+            .accessibilityHidden(true)
+        }
+
         Text(activePresetTitle)
           .font(DesignTokens.Typography.caption.weight(.semibold))
           .lineLimit(1)
-        Image(systemName: "chevron.up.chevron.down")
-          .font(.caption2.weight(.semibold))
+          .contentTransition(.identity)
       }
-      .foregroundStyle(DesignTokens.Colors.primary)
-      .padding(.horizontal, DesignTokens.Spacing.sm)
-      .padding(.vertical, DesignTokens.Spacing.xs)
-      .background(
-        Capsule(style: .continuous)
-          .fill(DesignTokens.Colors.primaryTint.opacity(0.65))
-      )
+
+      Image(systemName: "chevron.up.chevron.down")
+        .font(.caption2.weight(.semibold))
     }
-    .buttonStyle(.plain)
+    .foregroundStyle(DesignTokens.Colors.primary)
+    .padding(.horizontal, DesignTokens.Spacing.md)
+    .padding(.vertical, DesignTokens.Spacing.xs + 2)
+    .background(
+      Capsule(style: .continuous)
+        .fill(DesignTokens.Colors.primaryTint.opacity(0.65))
+    )
+    .fixedSize()
+    .transaction { $0.animation = nil }
   }
 
   @ViewBuilder
