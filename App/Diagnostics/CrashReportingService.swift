@@ -61,7 +61,7 @@ final class CrashReportingService {
       Task { @MainActor [weak self] in
         guard let self else { return }
         guard let verification = try? await AppTransaction.shared else { return }
-        let appEnv = verification.payloadValue.environment
+        let appEnv = verification.unsafePayloadValue.environment
         let detected: CrashEnvironment = appEnv == .production ? .production : .testflight
         guard detected != self.environment else { return }
         self.environment = detected
