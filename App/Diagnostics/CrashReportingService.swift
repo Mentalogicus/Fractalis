@@ -1,16 +1,20 @@
 import Foundation
 import FractalisCore
+import Observation
 import Sentry
+import StoreKit
 
 /// Thin `@MainActor` wrapper around `SentrySDK` enforcing Fractalis's zero-PII,
 /// build-time DSN, and user opt-out rules across iOS and macOS.
 @MainActor
+@Observable
 final class CrashReportingService {
-  let environment: CrashEnvironment
+  private(set) var environment: CrashEnvironment
   private let rawDSN: String?
   private let debugOverrideEnabled: Bool
   private(set) var isRunning = false
   private var lastSyncedTags: [String: String] = [:]
+  private var hasRefreshedAppTransaction = false
 
   init(
     bundle: Bundle = .main,
@@ -46,6 +50,27 @@ final class CrashReportingService {
     if isRunning {
       syncTags(from: state)
     }
+
+    refreshStoreKitEnvironmentIfNeeded(for: state)
+  }
+
+  private func refreshStoreKitEnvironmentIfNeeded(for state: ExplorerState) {
+    #if !DEBUG
+      guard !hasRefreshedAppTransaction else { return }
+      hasRefreshedAppTransaction = true
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        guard let verification = try? await AppTransaction.shared else { return }
+        let appEnv = verification.payloadValue.environment
+        let detected: CrashEnvironment = appEnv == .production ? .production : .testflight
+        guard detected != self.environment else { return }
+        self.environment = detected
+        if self.isRunning {
+          self.stopSDK()
+          self.apply(state: state)
+        }
+      }
+    #endif
   }
 
   func recordBreadcrumb(_ breadcrumb: CrashBreadcrumb) {
