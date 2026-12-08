@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Archive and upload Fractalis (iOS) to TestFlight using built-in xcodebuild
+# and an App Store Connect API key (.p8) stored strictly outside this repository.
+#
+# Required environment variables (can be placed in git-ignored .env.local):
+#   ASC_KEY_ID     - App Store Connect API Key ID
+#   ASC_ISSUER_ID  - App Store Connect API Issuer UUID
+# Optional:
+#   ASC_KEY_PATH   - Defaults to "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+#
+# Usage:
+#   ./scripts/upload-testflight.sh
+#   ./scripts/upload-testflight.sh --build-number 2
+#   ./scripts/upload-testflight.sh --archive-only
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${ROOT_DIR}"
+
+export PATH="${HOME}/.local/share/mise/shims:${PATH}"
+
+if [ -f ".env.local" ]; then
+  # shellcheck disable=SC1091
+  source ".env.local"
+fi
+
+ARCHIVE_ONLY=false
+BUILD_NUMBER=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --archive-only)
+      ARCHIVE_ONLY=true
+      shift
+      ;;
+    --build-number)
+      BUILD_NUMBER="${2:-}"
+      if [ -z "${BUILD_NUMBER}" ]; then
+        echo "✗ --build-number requires a value" >&2
+        exit 1
+      fi
+      shift 2
+      ;;
+    -h|--help)
+      sed -n '3,16p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "✗ Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+ARCHIVE_PATH="${ROOT_DIR}/build/Fractalis-iOS.xcarchive"
+EXPORT_PATH="${ROOT_DIR}/build/export-iOS"
+EXPORT_OPTIONS="${ROOT_DIR}/scripts/ExportOptions-iOS.plist"
+
+echo "▶ Regenerating Fractalis.xcodeproj with XcodeGen..."
+xcodegen generate
+
+rm -rf "${ARCHIVE_PATH}" "${EXPORT_PATH}"
+mkdir -p "${ROOT_DIR}/build"
+
+EXTRA_ARCHIVE_FLAGS=()
+if [ -n "${BUILD_NUMBER}" ]; then
+  EXTRA_ARCHIVE_FLAGS+=("CURRENT_PROJECT_VERSION=${BUILD_NUMBER}")
+fi
+
+if [ "${ARCHIVE_ONLY}" = true ] && { [ -z "${ASC_KEY_ID:-}" ] || [ -z "${ASC_ISSUER_ID:-}" ]; }; then
+  echo "▶ Verifying Release iOS archive (unsigned dry-run, no ASC credentials set)..."
+  xcodebuild archive \
+    -project Fractalis.xcodeproj \
+    -scheme Fractalis \
+    -configuration Release \
+    -destination "generic/platform=iOS" \
+    -archivePath "${ARCHIVE_PATH}" \
+    CODE_SIGNING_ALLOWED=NO \
+    ${EXTRA_ARCHIVE_FLAGS[@]+"${EXTRA_ARCHIVE_FLAGS[@]}"}
+  echo "✓ Release iOS archive succeeded: ${ARCHIVE_PATH}"
+  exit 0
+fi
+
+if [ -z "${ASC_KEY_ID:-}" ] || [ -z "${ASC_ISSUER_ID:-}" ]; then
+  echo "✗ Missing ASC_KEY_ID or ASC_ISSUER_ID." >&2
+  echo "  Export them in your shell or add them to git-ignored .env.local:" >&2
+  echo "    export ASC_KEY_ID=<your-key-id>" >&2
+  echo "    export ASC_ISSUER_ID=<your-issuer-uuid>" >&2
+  exit 1
+fi
+
+ASC_KEY_PATH="${ASC_KEY_PATH:-${HOME}/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8}"
+if [ ! -f "${ASC_KEY_PATH}" ]; then
+  echo "✗ App Store Connect API key not found at: ${ASC_KEY_PATH}" >&2
+  exit 1
+fi
+
+# Prevent accidentally referencing a key inside the git repository
+case "$(cd "$(dirname "${ASC_KEY_PATH}")" && pwd)" in
+  "${ROOT_DIR}"*)
+    echo "✗ Refusing to use a .p8 key located inside the repository. Move it to ~/.appstoreconnect/private_keys/." >&2
+    exit 1
+    ;;
+esac
+
+echo "▶ Archiving Release iOS build (signing handled via App Store Connect Cloud Signing on export)..."
+xcodebuild archive \
+  -project Fractalis.xcodeproj \
+  -scheme Fractalis \
+  -configuration Release \
+  -destination "generic/platform=iOS" \
+  -archivePath "${ARCHIVE_PATH}" \
+  CODE_SIGNING_ALLOWED=NO \
+  ${EXTRA_ARCHIVE_FLAGS[@]+"${EXTRA_ARCHIVE_FLAGS[@]}"}
+
+if [ "${ARCHIVE_ONLY}" = true ]; then
+  echo "✓ Release iOS archive succeeded: ${ARCHIVE_PATH}"
+  exit 0
+fi
+
+echo "▶ Signing and uploading to TestFlight via App Store Connect..."
+xcodebuild -exportArchive \
+  -archivePath "${ARCHIVE_PATH}" \
+  -exportOptionsPlist "${EXPORT_OPTIONS}" \
+  -exportPath "${EXPORT_PATH}" \
+  -allowProvisioningUpdates \
+  -authenticationKeyPath "${ASC_KEY_PATH}" \
+  -authenticationKeyID "${ASC_KEY_ID}" \
+  -authenticationKeyIssuerID "${ASC_ISSUER_ID}"
+
+echo "✓ Uploaded Fractalis to TestFlight! Check App Store Connect -> TestFlight in ~2-5 minutes."
