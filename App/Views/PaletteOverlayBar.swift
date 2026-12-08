@@ -214,10 +214,19 @@ private struct PaletteSliderRow: View {
 
   var body: some View {
     HStack(spacing: DesignTokens.Spacing.sm) {
-      Text(label)
-        .font(DesignTokens.Typography.caption.weight(.semibold))
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .frame(width: 48, alignment: .leading)
+      ZStack(alignment: .leading) {
+        Text("Density")
+          .font(DesignTokens.Typography.caption.weight(.semibold))
+          .lineLimit(1)
+          .hidden()
+          .accessibilityHidden(true)
+
+        Text(label)
+          .font(DesignTokens.Typography.caption.weight(.semibold))
+          .lineLimit(1)
+          .foregroundStyle(DesignTokens.Colors.textSecondary)
+      }
+      .fixedSize()
 
       Slider(
         value: $value,

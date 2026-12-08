@@ -148,7 +148,7 @@ struct ExplorerScreen: View {
                   usesSideBySideSliders: isCompactHeight,
                   onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
                 )
-                .frame(maxWidth: isCompactHeight ? 580 : 440)
+                .frame(maxWidth: isCompactHeight ? 600 : 440)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
               } else if showsJuliaOverlay {
                 JuliaOverlayBar(

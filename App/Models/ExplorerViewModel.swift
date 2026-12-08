@@ -261,7 +261,6 @@ final class ExplorerViewModel {
   }
 
   func setPaletteOffset(_ value: Double, isEditing: Bool) {
-    isInteracting = isEditing
     apply(engine.setPaletteOffset(value), persist: !isEditing)
   }
 
@@ -271,7 +270,6 @@ final class ExplorerViewModel {
   }
 
   func setPaletteDensity(_ value: Double, isEditing: Bool) {
-    isInteracting = isEditing
     apply(engine.setPaletteDensity(value), persist: !isEditing)
   }
 
