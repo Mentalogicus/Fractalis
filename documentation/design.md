@@ -79,10 +79,11 @@ Renders and exports a smooth progressive zoom-in video from a wide view all the 
 
 ## Build order
 
-1. Interactive fractal explorer (specified in full next).
-2. Colour palettes.
-3. Deep zoom engine.
-4. Mandelbrot to Julia mode.
-5. Chaos game (Markov-chain) fractals.
-6. Bookmarks and still-image export.
-7. Zoom video export.
+1. Interactive fractal explorer (built).
+2. TestFlight beta distribution (iOS — next, so builds can be tested on a real iPhone).
+3. Colour palettes.
+4. Deep zoom engine.
+5. Mandelbrot to Julia mode.
+6. Chaos game (Markov-chain) fractals.
+7. Bookmarks and still-image export.
+8. Zoom video export.
