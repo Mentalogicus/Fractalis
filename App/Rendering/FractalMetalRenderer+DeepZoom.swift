@@ -40,6 +40,14 @@ private final class ProgressThrottleGate: Sendable {
   }
 }
 
+private struct PerturbationPassRequest {
+  let target: MTLTexture
+  let orbit: ReferenceOrbit
+  let orbitBuffer: MTLBuffer
+  let targetKey: EscapeCacheKey
+  let scissorRects: [PixelRect]?
+}
+
 extension FractalMetalRenderer {
   func cancelDeepOrbitComputation() {
     deepCancelFlag?.cancel()
@@ -57,8 +65,9 @@ extension FractalMetalRenderer {
     let height = Int(view.drawableSize.height)
     guard width >= 1, height >= 1 else { return }
 
-    // During active pinch/pan gestures, cancel background CPU orbit work and let Pass 2
-    // render the live GPU-transformed preview at 60-120fps.
+    // During active pinch/pan gestures, cancel background CPU orbit work:
+    // pure pans render newly exposed border strips live on GPU using the cached reference orbit,
+    // while pinch zooms show a live 60-120fps GPU affine preview.
     if next.isInteracting {
       cancelDeepOrbitComputation()
       return
@@ -66,6 +75,12 @@ extension FractalMetalRenderer {
 
     let targetKey = makeTargetCacheKey(width: width, height: height, snapshot: next)
     if cachedEscapeKey == targetKey || readyDeepOrbit?.key == targetKey || inFlightDeepKey == targetKey {
+      return
+    }
+
+    // If we just finished a pan and the already-uploaded GPU reference orbit is still nearby,
+    // no CPU reference-orbit recomputation is needed.
+    if isCachedOrbitStillCentered(for: targetKey) {
       return
     }
 
@@ -99,6 +114,46 @@ extension FractalMetalRenderer {
         self.finishDeepOrbitComputation(orbit: orbit, targetKey: targetKey)
       }
     }
+  }
+
+  private func isCachedOrbitStillCentered(for targetKey: EscapeCacheKey) -> Bool {
+    guard
+      let cached = cachedEscapeKey,
+      cached.matchesPanInvariants(targetKey),
+      let orbit = reusableCachedDeepOrbit(for: targetKey)
+    else {
+      return false
+    }
+    let thresholdFactor = targetKey.fractal == .julia ? 0.75 : 1.5
+    let maxDrift = Double(min(targetKey.width, targetKey.height)) * thresholdFactor
+    return orbitDriftInPixels(from: orbit, to: targetKey) < maxDrift
+  }
+
+  private func reusableCachedDeepOrbit(for targetKey: EscapeCacheKey) -> ReferenceOrbit? {
+    guard
+      let orbit = cachedDeepOrbit,
+      refOrbitBuffer != nil,
+      orbit.fractal == targetKey.fractal,
+      orbit.maxIterations == targetKey.maxIterations,
+      !orbit.points.isEmpty
+    else {
+      return nil
+    }
+    return orbit
+  }
+
+  private func orbitDriftInPixels(from orbit: ReferenceOrbit, to targetKey: EscapeCacheKey) -> Double {
+    let bits = BigFloat.requiredPrecisionBits(forLog10Zoom: targetKey.log10Zoom)
+    let scaleExp = FractalMath.unitsPerPointFloatExp(
+      viewportSize: Size2D(width: Double(targetKey.width), height: Double(targetKey.height)),
+      log10Zoom: targetKey.log10Zoom
+    )
+    let deltaRe = targetKey.centerRealBig.subtracting(orbit.refReal, precisionBits: bits).floatExpValue
+    let deltaIm = targetKey.centerImagBig.subtracting(orbit.refImag, precisionBits: bits).floatExpValue
+    let dx = (deltaRe / scaleExp).doubleValue
+    let dy = (deltaIm / scaleExp).doubleValue
+    guard dx.isFinite, dy.isFinite else { return .infinity }
+    return hypot(dx, dy)
   }
 
   private func makeOrbitRequest(for targetKey: EscapeCacheKey) -> ReferenceOrbitRequest {
@@ -152,20 +207,31 @@ extension FractalMetalRenderer {
 
     if let ready = readyDeepOrbit, ready.key == targetKey {
       readyDeepOrbit = nil
-      guard ensureEscapeTextures(width: width, height: height) else {
+      guard
+        ensureEscapeTextures(width: width, height: height),
+        let orbitBuffer = uploadReferenceOrbit(ready.orbit.points)
+      else {
         return (.skipped, .blank)
       }
-      encodePerturbationPass(
-        into: commandBuffer,
+      cachedDeepOrbit = ready.orbit
+      let request = PerturbationPassRequest(
         target: escapeTextures[activeTextureIndex],
         orbit: ready.orbit,
-        targetKey: targetKey
+        orbitBuffer: orbitBuffer,
+        targetKey: targetKey,
+        scissorRects: nil
       )
+      encodePerturbationPass(into: commandBuffer, request: request)
       cachedEscapeKey = targetKey
       return (.fullRedraw, .direct)
     }
 
-    // No ready deep frame yet: ensure we have at least a texture to bind, and compute live preview transform.
+    if let panOutcome = applyDeepPanIfPossible(in: commandBuffer, targetKey: targetKey) {
+      return (panOutcome, .direct)
+    }
+
+    // No ready deep frame yet (e.g. active pinch-zoom or initial cold-launch orbit):
+    // ensure we have a texture to bind and compute a live GPU affine preview transform.
     if escapeTextures.isEmpty {
       guard ensureEscapeTextures(width: width, height: height) else {
         return (.skipped, .blank)
@@ -175,6 +241,88 @@ extension FractalMetalRenderer {
 
     let preview = computePreviewTransform(drawableWidth: width, drawableHeight: height)
     return (.skipped, preview)
+  }
+
+  private func applyDeepPanIfPossible(
+    in commandBuffer: MTLCommandBuffer,
+    targetKey: EscapeCacheKey
+  ) -> EscapePassOutcome? {
+    guard
+      let cached = cachedEscapeKey,
+      cached.matchesPanInvariants(targetKey),
+      let orbit = reusableCachedDeepOrbit(for: targetKey),
+      let orbitBuffer = refOrbitBuffer,
+      escapeTextures.count == 2,
+      escapeTextures[0].width == targetKey.width,
+      escapeTextures[0].height == targetKey.height
+    else {
+      return nil
+    }
+
+    let plan = makeDeepPanPlan(from: cached, to: targetKey)
+    if plan.isNoOp {
+      return .skipped
+    }
+
+    if let copy = plan.blitCopy {
+      let source = escapeTextures[activeTextureIndex]
+      let destinationIndex = 1 - activeTextureIndex
+      let destination = escapeTextures[destinationIndex]
+
+      encodeBlitCopy(into: commandBuffer, from: source, to: destination, copy: copy)
+      var alignedKey = targetKey
+      alignedKey.centerRealBig = plan.alignedCenterReal
+      alignedKey.centerImagBig = plan.alignedCenterImag
+      let request = PerturbationPassRequest(
+        target: destination,
+        orbit: orbit,
+        orbitBuffer: orbitBuffer,
+        targetKey: alignedKey,
+        scissorRects: plan.dirtyRects
+      )
+      encodePerturbationPass(into: commandBuffer, request: request)
+      activeTextureIndex = destinationIndex
+      cachedEscapeKey = alignedKey
+      return .incrementalPan
+    }
+
+    let request = PerturbationPassRequest(
+      target: escapeTextures[activeTextureIndex],
+      orbit: orbit,
+      orbitBuffer: orbitBuffer,
+      targetKey: targetKey,
+      scissorRects: nil
+    )
+    encodePerturbationPass(into: commandBuffer, request: request)
+    cachedEscapeKey = targetKey
+    return .fullRedraw
+  }
+
+  private func makeDeepPanPlan(from cached: EscapeCacheKey, to targetKey: EscapeCacheKey) -> DeepPanTilePlan {
+    let bits = BigFloat.requiredPrecisionBits(forLog10Zoom: targetKey.log10Zoom)
+    let viewportSize = Size2D(width: Double(targetKey.width), height: Double(targetKey.height))
+    let scaleBig = FractalMath.unitsPerPointBigFloat(
+      viewportSize: viewportSize,
+      log10Zoom: targetKey.log10Zoom,
+      precisionBits: bits
+    )
+    let scaleExp = FractalMath.unitsPerPointFloatExp(
+      viewportSize: viewportSize,
+      log10Zoom: targetKey.log10Zoom
+    )
+    return DeepPanTilePlan.plan(
+      for: DeepPanTileRequest(
+        width: targetKey.width,
+        height: targetKey.height,
+        cachedCenterReal: cached.centerRealBig,
+        cachedCenterImag: cached.centerImagBig,
+        targetCenterReal: targetKey.centerRealBig,
+        targetCenterImag: targetKey.centerImagBig,
+        scaleBig: scaleBig,
+        scaleExp: scaleExp,
+        precisionBits: bits
+      )
+    )
   }
 
   private func computePreviewTransform(drawableWidth: Int, drawableHeight: Int) -> PreviewTransform {
@@ -225,68 +373,100 @@ extension FractalMetalRenderer {
 
   private func encodePerturbationPass(
     into commandBuffer: MTLCommandBuffer,
-    target: MTLTexture,
-    orbit: ReferenceOrbit,
-    targetKey: EscapeCacheKey
+    request: PerturbationPassRequest
   ) {
-    guard let orbitBuffer = uploadReferenceOrbit(orbit.points) else { return }
-
     let pass = MTLRenderPassDescriptor()
-    pass.colorAttachments[0].texture = target
-    pass.colorAttachments[0].loadAction = .dontCare
+    pass.colorAttachments[0].texture = request.target
+    pass.colorAttachments[0].loadAction = request.scissorRects == nil ? .dontCare : .load
     pass.colorAttachments[0].storeAction = .store
 
     guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+    let targetKey = request.targetKey
+    let orbit = request.orbit
     let bits = BigFloat.requiredPrecisionBits(forLog10Zoom: targetKey.log10Zoom)
     let refOffsetReBig = targetKey.centerRealBig.subtracting(orbit.refReal, precisionBits: bits)
     let refOffsetImBig = targetKey.centerImagBig.subtracting(orbit.refImag, precisionBits: bits)
-    let viewportSize = Size2D(width: Double(target.width), height: Double(target.height))
+    let viewportSize = Size2D(width: Double(request.target.width), height: Double(request.target.height))
 
     if targetKey.log10Zoom >= FractalMath.scaledPerturbationThresholdLog10 {
-      let scaleFE = FractalMath.unitsPerPointFloatExp(
-        viewportSize: viewportSize,
-        log10Zoom: targetKey.log10Zoom
-      )
-      let offReFE = refOffsetReBig.floatExpValue
-      let offImFE = refOffsetImBig.floatExpValue
-      var uniforms = PerturbScaledShaderUniforms(
-        refOffsetReM: offReFE.mantissa,
-        refOffsetReE: offReFE.exponent,
-        refOffsetImM: offImFE.mantissa,
-        refOffsetImE: offImFE.exponent,
-        scaleM: scaleFE.mantissa,
-        scaleE: scaleFE.exponent,
-        viewportWidth: Float(target.width),
-        viewportHeight: Float(target.height),
-        juliaRe: Float(targetKey.juliaRealBig.doubleValue),
-        juliaIm: Float(targetKey.juliaImagBig.doubleValue),
-        maxIterations: UInt32(max(1, targetKey.maxIterations)),
-        orbitLength: UInt32(orbit.points.count),
-        fractalKind: targetKey.fractal == .julia ? 1 : 0
+      var uniforms = makeScaledPerturbUniforms(
+        request: request,
+        refOffsetRe: refOffsetReBig.floatExpValue,
+        refOffsetIm: refOffsetImBig.floatExpValue,
+        viewportSize: viewportSize
       )
       encoder.setRenderPipelineState(perturbScaledPipelineState)
       encoder.setFragmentBytes(&uniforms, length: MemoryLayout<PerturbScaledShaderUniforms>.stride, index: 0)
     } else {
-      let scale = FractalMath.unitsPerPoint(viewportSize: viewportSize, zoom: targetKey.zoom)
-      var uniforms = PerturbFloatShaderUniforms(
+      var uniforms = makeFloatPerturbUniforms(
+        request: request,
         refOffsetRe: Float(refOffsetReBig.doubleValue),
         refOffsetIm: Float(refOffsetImBig.doubleValue),
-        scale: Float(scale),
-        viewportWidth: Float(target.width),
-        viewportHeight: Float(target.height),
-        juliaRe: Float(targetKey.juliaRealBig.doubleValue),
-        juliaIm: Float(targetKey.juliaImagBig.doubleValue),
-        maxIterations: UInt32(max(1, targetKey.maxIterations)),
-        orbitLength: UInt32(orbit.points.count),
-        fractalKind: targetKey.fractal == .julia ? 1 : 0
+        viewportSize: viewportSize
       )
       encoder.setRenderPipelineState(perturbFloatPipelineState)
       encoder.setFragmentBytes(&uniforms, length: MemoryLayout<PerturbFloatShaderUniforms>.stride, index: 0)
     }
 
-    encoder.setFragmentBuffer(orbitBuffer, offset: 0, index: 1)
-    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    encoder.setFragmentBuffer(request.orbitBuffer, offset: 0, index: 1)
+
+    if let rects = request.scissorRects {
+      for rect in rects {
+        encoder.setScissorRect(MTLScissorRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height))
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+      }
+    } else {
+      encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    }
+
     encoder.endEncoding()
+  }
+
+  private func makeScaledPerturbUniforms(
+    request: PerturbationPassRequest,
+    refOffsetRe: FloatExp,
+    refOffsetIm: FloatExp,
+    viewportSize: Size2D
+  ) -> PerturbScaledShaderUniforms {
+    let targetKey = request.targetKey
+    let scaleFE = FractalMath.unitsPerPointFloatExp(viewportSize: viewportSize, log10Zoom: targetKey.log10Zoom)
+    return PerturbScaledShaderUniforms(
+      refOffsetReM: refOffsetRe.mantissa,
+      refOffsetReE: refOffsetRe.exponent,
+      refOffsetImM: refOffsetIm.mantissa,
+      refOffsetImE: refOffsetIm.exponent,
+      scaleM: scaleFE.mantissa,
+      scaleE: scaleFE.exponent,
+      viewportWidth: Float(request.target.width),
+      viewportHeight: Float(request.target.height),
+      juliaRe: Float(targetKey.juliaRealBig.doubleValue),
+      juliaIm: Float(targetKey.juliaImagBig.doubleValue),
+      maxIterations: UInt32(max(1, targetKey.maxIterations)),
+      orbitLength: UInt32(request.orbit.points.count),
+      fractalKind: targetKey.fractal == .julia ? 1 : 0
+    )
+  }
+
+  private func makeFloatPerturbUniforms(
+    request: PerturbationPassRequest,
+    refOffsetRe: Float,
+    refOffsetIm: Float,
+    viewportSize: Size2D
+  ) -> PerturbFloatShaderUniforms {
+    let targetKey = request.targetKey
+    let scale = FractalMath.unitsPerPoint(viewportSize: viewportSize, zoom: targetKey.zoom)
+    return PerturbFloatShaderUniforms(
+      refOffsetRe: refOffsetRe,
+      refOffsetIm: refOffsetIm,
+      scale: Float(scale),
+      viewportWidth: Float(request.target.width),
+      viewportHeight: Float(request.target.height),
+      juliaRe: Float(targetKey.juliaRealBig.doubleValue),
+      juliaIm: Float(targetKey.juliaImagBig.doubleValue),
+      maxIterations: UInt32(max(1, targetKey.maxIterations)),
+      orbitLength: UInt32(request.orbit.points.count),
+      fractalKind: targetKey.fractal == .julia ? 1 : 0
+    )
   }
 
   private func uploadReferenceOrbit(_ points: [Float2Point]) -> MTLBuffer? {

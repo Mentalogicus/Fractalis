@@ -153,13 +153,30 @@ public struct PanTilePlan: Equatable, Sendable {
     shiftX: Int,
     shiftY: Int
   ) -> PanTilePlan {
-    // Snap the rendered center to the exact integer-pixel shift so copied pixels
-    // and newly rendered border strips align with zero seam and zero cumulative drift.
     let alignedReal = request.cachedCenterReal.adding(-Double(shiftX) * request.scale)
     let alignedImag = request.cachedCenterImag.adding(Double(shiftY) * request.scale)
+    let (blit, dirty) = Self.partitionRects(
+      width: request.width,
+      height: request.height,
+      shiftX: shiftX,
+      shiftY: shiftY
+    )
+    return PanTilePlan(
+      blitCopy: blit,
+      dirtyRects: dirty,
+      alignedCenterReal: alignedReal,
+      alignedCenterImag: alignedImag
+    )
+  }
 
-    let copyWidth = request.width - abs(shiftX)
-    let copyHeight = request.height - abs(shiftY)
+  static func partitionRects(
+    width: Int,
+    height: Int,
+    shiftX: Int,
+    shiftY: Int
+  ) -> (TextureBlitCopy, [PixelRect]) {
+    let copyWidth = width - abs(shiftX)
+    let copyHeight = height - abs(shiftY)
     let sourceX = shiftX >= 0 ? 0 : -shiftX
     let sourceY = shiftY >= 0 ? 0 : -shiftY
     let destX = shiftX >= 0 ? shiftX : 0
@@ -176,22 +193,147 @@ public struct PanTilePlan: Equatable, Sendable {
 
     var dirty: [PixelRect] = []
     if shiftY > 0 {
-      dirty.append(PixelRect(x: 0, y: 0, width: request.width, height: shiftY))
+      dirty.append(PixelRect(x: 0, y: 0, width: width, height: shiftY))
     } else if shiftY < 0 {
-      dirty.append(PixelRect(x: 0, y: request.height + shiftY, width: request.width, height: -shiftY))
+      dirty.append(PixelRect(x: 0, y: height + shiftY, width: width, height: -shiftY))
     }
 
     if shiftX > 0 {
       dirty.append(PixelRect(x: 0, y: destY, width: shiftX, height: copyHeight))
     } else if shiftX < 0 {
-      dirty.append(PixelRect(x: request.width + shiftX, y: destY, width: -shiftX, height: copyHeight))
+      dirty.append(PixelRect(x: width + shiftX, y: destY, width: -shiftX, height: copyHeight))
     }
 
-    return PanTilePlan(
+    return (blit, dirty)
+  }
+}
+
+public struct DeepPanTileRequest: Equatable, Sendable {
+  public let width: Int
+  public let height: Int
+  public let cachedCenterReal: BigFloat
+  public let cachedCenterImag: BigFloat
+  public let targetCenterReal: BigFloat
+  public let targetCenterImag: BigFloat
+  public let scaleBig: BigFloat
+  public let scaleExp: FloatExp
+  public let precisionBits: Int
+
+  public init(
+    width: Int,
+    height: Int,
+    cachedCenterReal: BigFloat,
+    cachedCenterImag: BigFloat,
+    targetCenterReal: BigFloat,
+    targetCenterImag: BigFloat,
+    scaleBig: BigFloat,
+    scaleExp: FloatExp,
+    precisionBits: Int
+  ) {
+    self.width = width
+    self.height = height
+    self.cachedCenterReal = cachedCenterReal
+    self.cachedCenterImag = cachedCenterImag
+    self.targetCenterReal = targetCenterReal
+    self.targetCenterImag = targetCenterImag
+    self.scaleBig = scaleBig
+    self.scaleExp = scaleExp
+    self.precisionBits = precisionBits
+  }
+}
+
+/// Arbitrary-precision equivalent of `PanTilePlan` supporting live incremental GPU pan-strip
+/// caching at arbitrary zoom depths (`1e11x` to `1e1000x+`) without underflowing `Double`.
+public struct DeepPanTilePlan: Equatable, Sendable {
+  public let blitCopy: TextureBlitCopy?
+  public let dirtyRects: [PixelRect]
+  public let alignedCenterReal: BigFloat
+  public let alignedCenterImag: BigFloat
+
+  public var isNoOp: Bool {
+    blitCopy == nil && dirtyRects.isEmpty
+  }
+
+  public var isFullRedraw: Bool {
+    blitCopy == nil && !dirtyRects.isEmpty
+  }
+
+  public init(
+    blitCopy: TextureBlitCopy?,
+    dirtyRects: [PixelRect],
+    alignedCenterReal: BigFloat,
+    alignedCenterImag: BigFloat
+  ) {
+    self.blitCopy = blitCopy
+    self.dirtyRects = dirtyRects
+    self.alignedCenterReal = alignedCenterReal
+    self.alignedCenterImag = alignedCenterImag
+  }
+
+  public static func plan(for request: DeepPanTileRequest) -> DeepPanTilePlan {
+    guard request.width > 0, request.height > 0, request.scaleExp.mantissa > 0 else {
+      return fullRedraw(for: request)
+    }
+
+    let bits = request.precisionBits
+    let deltaRe = request.targetCenterReal.subtracting(request.cachedCenterReal, precisionBits: bits).floatExpValue
+    let deltaIm = request.targetCenterImag.subtracting(request.cachedCenterImag, precisionBits: bits).floatExpValue
+    let rawShiftX = -(deltaRe / request.scaleExp).doubleValue
+    let rawShiftY = (deltaIm / request.scaleExp).doubleValue
+
+    guard
+      rawShiftX.isFinite,
+      rawShiftY.isFinite,
+      abs(rawShiftX) < Double(request.width),
+      abs(rawShiftY) < Double(request.height)
+    else {
+      return fullRedraw(for: request)
+    }
+
+    let shiftX = Int(rawShiftX.rounded())
+    let shiftY = Int(rawShiftY.rounded())
+    if abs(shiftX) >= request.width || abs(shiftY) >= request.height {
+      return fullRedraw(for: request)
+    }
+
+    if shiftX == 0 && shiftY == 0 {
+      return DeepPanTilePlan(
+        blitCopy: nil,
+        dirtyRects: [],
+        alignedCenterReal: request.cachedCenterReal,
+        alignedCenterImag: request.cachedCenterImag
+      )
+    }
+
+    let offsetRe = request.scaleBig.multiplied(by: BigFloat(-shiftX, precisionBits: bits), precisionBits: bits)
+    let offsetIm = request.scaleBig.multiplied(by: BigFloat(shiftY, precisionBits: bits), precisionBits: bits)
+    let alignedReal = request.cachedCenterReal.adding(offsetRe, precisionBits: bits)
+    let alignedImag = request.cachedCenterImag.adding(offsetIm, precisionBits: bits)
+    let (blit, dirty) = PanTilePlan.partitionRects(
+      width: request.width,
+      height: request.height,
+      shiftX: shiftX,
+      shiftY: shiftY
+    )
+
+    return DeepPanTilePlan(
       blitCopy: blit,
       dirtyRects: dirty,
       alignedCenterReal: alignedReal,
       alignedCenterImag: alignedImag
+    )
+  }
+
+  private static func fullRedraw(for request: DeepPanTileRequest) -> DeepPanTilePlan {
+    let rects =
+      request.width > 0 && request.height > 0
+      ? [PixelRect(x: 0, y: 0, width: request.width, height: request.height)]
+      : []
+    return DeepPanTilePlan(
+      blitCopy: nil,
+      dirtyRects: rects,
+      alignedCenterReal: request.targetCenterReal,
+      alignedCenterImag: request.targetCenterImag
     )
   }
 }
