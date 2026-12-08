@@ -324,7 +324,9 @@ extension FractalMetalRenderer {
     let bucket = count / 10_000
     if bucket != lastReportedChaosBucket || count >= snapshot.chaos.pointBudget {
       lastReportedChaosBucket = bucket
-      onChaosPointsChanged?(count)
+      Task { @MainActor [weak self] in
+        self?.onChaosPointsChanged?(count)
+      }
     }
   }
 }

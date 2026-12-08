@@ -57,6 +57,10 @@ Lets the user pick or drag a point near the border of the Mandelbrot set and imm
 
 Draws point-by-point Iterated Function System fractals — starting with the Barnsley fern and similar classics (such as the Sierpiński triangle and maple leaf) — and lets the user adjust the transformation numbers and probabilities to reshape the result. Specification: `specifications/chaos-game-fractals.md`.
 
+### Crash reporting & diagnostics
+
+Integrates Sentry (`sentry-cocoa`) with zero personal data, anonymized fractal breadcrumbs and state tags, an opt-out **Share crash reports** toggle in Controls, and build-time DSN + automatic dSYM symbolication on TestFlight builds. Specification: `specifications/crash-reporting.md`.
+
 ### Bookmarks and still-image export
 
 Lets the user save favourite zoomed locations, fractal types, parameters, and palettes locally to revisit later, and export crisp high-resolution still images. Specification: not yet specified.

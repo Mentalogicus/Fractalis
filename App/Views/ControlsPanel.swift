@@ -64,6 +64,9 @@ struct ControlsPanel: View {
         CoordinatesCard(viewModel: viewModel)
           .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
       }
+
+      DiagnosticsSection(viewModel: viewModel)
+        .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
     }
     .formStyle(.grouped)
     #if os(iOS)

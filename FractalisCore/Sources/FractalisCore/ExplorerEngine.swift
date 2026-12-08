@@ -325,6 +325,15 @@ public struct ExplorerEngine: Sendable {
     return ExplorerTransitionResult(didChangePersistedState: false)
   }
 
+  @discardableResult
+  public mutating func setCrashReportingEnabled(_ enabled: Bool) -> ExplorerTransitionResult {
+    guard state.isCrashReportingEnabled != enabled else {
+      return ExplorerTransitionResult(didChangePersistedState: false)
+    }
+    state.isCrashReportingEnabled = enabled
+    return ExplorerTransitionResult(didChangePersistedState: true)
+  }
+
   private mutating func pushHistory(_ snapshot: ViewportState) {
     var history = state.activeHistory
     history.append(snapshot)

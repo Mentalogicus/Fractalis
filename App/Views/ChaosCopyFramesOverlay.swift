@@ -42,15 +42,16 @@ struct ChaosCopyFramesOverlay: View {
       let canvasSize = Size2D(width: Double(proxy.size.width), height: Double(proxy.size.height))
       let refCorners = referenceFrameCorners(in: canvasSize)
       let selectedIdx = chaos.selectedTransformIndex
-      let nonSelectedIndices = chaos.transforms.indices.filter { $0 != selectedIdx }
+      let indexedTransforms = Array(chaos.transforms.enumerated())
+      let nonSelected = indexedTransforms.filter { $0.offset != selectedIdx }
 
       ZStack {
         referenceFrameView(corners: refCorners)
 
         // Render non-selected frames first so the selected frame and its handles always sit on top.
-        ForEach(nonSelectedIndices, id: \.self) { index in
-          let geom = frameGeometry(for: chaos.transforms[index], in: canvasSize)
-          copyFrameView(index: index, geom: geom, isSelected: false, canvasSize: canvasSize)
+        ForEach(nonSelected, id: \.element.id) { item in
+          let geom = frameGeometry(for: item.element, in: canvasSize)
+          copyFrameView(index: item.offset, geom: geom, isSelected: false, canvasSize: canvasSize)
         }
 
         if chaos.transforms.indices.contains(selectedIdx) {
@@ -168,14 +169,14 @@ struct ChaosCopyFramesOverlay: View {
   private func moveFrameGesture(index: Int, canvasSize: Size2D) -> some Gesture {
     DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.canvasSpaceName))
       .onChanged { value in
-        let start = beginDragIfNeeded(index: index)
+        guard let start = beginDragIfNeeded(index: index) else { return }
         let wStart = screenToWorld(value.startLocation, in: canvasSize)
         let wNow = screenToWorld(value.location, in: canvasSize)
         let updated = start.shifted(dx: wNow.x - wStart.x, dy: wNow.y - wStart.y)
         viewModel.updateChaosTransform(at: index, transform: updated, isEditing: true)
       }
       .onEnded { value in
-        let start = beginDragIfNeeded(index: index)
+        guard let start = beginDragIfNeeded(index: index) else { return }
         let wStart = screenToWorld(value.startLocation, in: canvasSize)
         let wNow = screenToWorld(value.location, in: canvasSize)
         let updated = start.shifted(dx: wNow.x - wStart.x, dy: wNow.y - wStart.y)
@@ -186,13 +187,13 @@ struct ChaosCopyFramesOverlay: View {
   private func resizeHandleGesture(index: Int, canvasSize: Size2D) -> some Gesture {
     DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.canvasSpaceName))
       .onChanged { value in
-        let start = beginDragIfNeeded(index: index)
+        guard let start = beginDragIfNeeded(index: index) else { return }
         let updated = computeResized(
           start: start, startScreen: value.startLocation, nowScreen: value.location, in: canvasSize)
         viewModel.updateChaosTransform(at: index, transform: updated, isEditing: true)
       }
       .onEnded { value in
-        let start = beginDragIfNeeded(index: index)
+        guard let start = beginDragIfNeeded(index: index) else { return }
         let updated = computeResized(
           start: start, startScreen: value.startLocation, nowScreen: value.location, in: canvasSize)
         endDrag(index: index, finalTransform: updated)
@@ -202,13 +203,13 @@ struct ChaosCopyFramesOverlay: View {
   private func shearHandleGesture(index: Int, canvasSize: Size2D) -> some Gesture {
     DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.canvasSpaceName))
       .onChanged { value in
-        let start = beginDragIfNeeded(index: index)
+        guard let start = beginDragIfNeeded(index: index) else { return }
         let updated = computeSheared(
           start: start, startScreen: value.startLocation, nowScreen: value.location, in: canvasSize)
         viewModel.updateChaosTransform(at: index, transform: updated, isEditing: true)
       }
       .onEnded { value in
-        let start = beginDragIfNeeded(index: index)
+        guard let start = beginDragIfNeeded(index: index) else { return }
         let updated = computeSheared(
           start: start, startScreen: value.startLocation, nowScreen: value.location, in: canvasSize)
         endDrag(index: index, finalTransform: updated)
@@ -218,20 +219,21 @@ struct ChaosCopyFramesOverlay: View {
   private func rotateHandleGesture(index: Int, canvasSize: Size2D) -> some Gesture {
     DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.canvasSpaceName))
       .onChanged { value in
-        let start = beginDragIfNeeded(index: index)
+        guard let start = beginDragIfNeeded(index: index) else { return }
         let updated = computeRotated(
           start: start, startScreen: value.startLocation, nowScreen: value.location, in: canvasSize)
         viewModel.updateChaosTransform(at: index, transform: updated, isEditing: true)
       }
       .onEnded { value in
-        let start = beginDragIfNeeded(index: index)
+        guard let start = beginDragIfNeeded(index: index) else { return }
         let updated = computeRotated(
           start: start, startScreen: value.startLocation, nowScreen: value.location, in: canvasSize)
         endDrag(index: index, finalTransform: updated)
       }
   }
 
-  private func beginDragIfNeeded(index: Int) -> AffineTransform2D {
+  private func beginDragIfNeeded(index: Int) -> AffineTransform2D? {
+    guard chaos.transforms.indices.contains(index) else { return nil }
     if draggingRuleIndex == index, let existing = dragStartTransform {
       return existing
     }

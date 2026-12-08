@@ -134,9 +134,11 @@ struct ChaosTransformSection: View {
   private var rulePillsRow: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: DesignTokens.Spacing.xs + 2) {
-        ForEach(chaos.transforms.indices, id: \.self) { index in
+        ForEach(Array(chaos.transforms.enumerated()), id: \.element.id) { item in
+          let index = item.offset
           let isSelected = index == selectedIndex
-          let pct = Int((normalizedProbs[index] * 100.0).rounded())
+          let prob = normalizedProbs.indices.contains(index) ? normalizedProbs[index] : 0.0
+          let pct = Int((prob * 100.0).rounded())
           let accent = ChaosRuleColors.color(for: index)
           Button {
             viewModel.selectChaosTransform(at: index, pulseHighlight: true)
@@ -196,7 +198,7 @@ struct ChaosTransformSection: View {
   @ViewBuilder
   private var geometricSliders: some View {
     let geo = selectedRule.decomposedGeometry
-    let normPct = normalizedProbs[selectedIndex] * 100.0
+    let normPct = (normalizedProbs.indices.contains(selectedIndex) ? normalizedProbs[selectedIndex] : 0.0) * 100.0
 
     ParameterSlider(
       title: "Probability (p)",

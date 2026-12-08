@@ -8,7 +8,11 @@ set -euo pipefail
 #   ASC_KEY_ID     - App Store Connect API Key ID
 #   ASC_ISSUER_ID  - App Store Connect API Issuer UUID
 # Optional:
-#   ASC_KEY_PATH   - Defaults to "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+#   ASC_KEY_PATH       - Defaults to "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+#   SENTRY_DSN         - Sentry DSN injected at build time into Info.plist (never committed)
+#   SENTRY_AUTH_TOKEN  - Sentry Auth Token for automatic dSYM symbolication upload
+#   SENTRY_ORG         - Sentry organization slug (for dSYM upload)
+#   SENTRY_PROJECT     - Sentry project slug (for dSYM upload)
 #
 # Usage:
 #   ./scripts/upload-testflight.sh
@@ -67,6 +71,9 @@ EXTRA_ARCHIVE_FLAGS=()
 if [ -n "${BUILD_NUMBER}" ]; then
   EXTRA_ARCHIVE_FLAGS+=("CURRENT_PROJECT_VERSION=${BUILD_NUMBER}")
 fi
+if [ -n "${SENTRY_DSN:-}" ]; then
+  EXTRA_ARCHIVE_FLAGS+=("FRACTALIS_SENTRY_DSN=${SENTRY_DSN}")
+fi
 
 if [ "${ARCHIVE_ONLY}" = true ] && { [ -z "${ASC_KEY_ID:-}" ] || [ -z "${ASC_ISSUER_ID:-}" ]; }; then
   echo "▶ Verifying Release iOS archive (unsigned dry-run, no ASC credentials set)..."
@@ -117,6 +124,21 @@ xcodebuild archive \
 if [ "${ARCHIVE_ONLY}" = true ]; then
   echo "✓ Release iOS archive succeeded: ${ARCHIVE_PATH}"
   exit 0
+fi
+
+if [ -n "${SENTRY_AUTH_TOKEN:-}" ] && [ -n "${SENTRY_ORG:-}" ] && [ -n "${SENTRY_PROJECT:-}" ]; then
+  DSYM_DIR="${ARCHIVE_PATH}/dSYMs"
+  if command -v sentry >/dev/null 2>&1; then
+    echo "▶ Uploading dSYMs to Sentry (${SENTRY_ORG}/${SENTRY_PROJECT}) via sentry CLI..."
+    sentry debug-files upload --org "${SENTRY_ORG}" --project "${SENTRY_PROJECT}" "${DSYM_DIR}"
+  elif command -v sentry-cli >/dev/null 2>&1; then
+    echo "▶ Uploading dSYMs to Sentry (${SENTRY_ORG}/${SENTRY_PROJECT}) via sentry-cli..."
+    sentry-cli debug-files upload --org "${SENTRY_ORG}" --project "${SENTRY_PROJECT}" "${DSYM_DIR}"
+  else
+    echo "⚠ SENTRY_AUTH_TOKEN is set, but neither 'sentry' nor 'sentry-cli' was found in PATH; skipping dSYM upload."
+  fi
+else
+  echo "ℹ Skipping Sentry dSYM upload (set SENTRY_AUTH_TOKEN, SENTRY_ORG, and SENTRY_PROJECT in .env.local to enable)."
 fi
 
 echo "▶ Signing and uploading to TestFlight via App Store Connect..."
