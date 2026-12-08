@@ -17,13 +17,13 @@ struct ExplorerScreen: View {
   }
 
   var body: some View {
-    GeometryReader { proxy in
+    NavigationStack {
       ZStack {
         if viewModel.isMetalAvailable {
           FractalCanvas(viewModel: viewModel)
             .ignoresSafeArea()
 
-          chromeOverlay(containerSize: proxy.size)
+          canvasOverlays
             .opacity(viewModel.state.isPureCanvas ? 0 : 1)
             .allowsHitTesting(!viewModel.state.isPureCanvas)
             .animation(.easeInOut(duration: 0.2), value: viewModel.state.isPureCanvas)
@@ -32,35 +32,83 @@ struct ExplorerScreen: View {
         }
       }
       .background(DesignTokens.Colors.background.ignoresSafeArea())
+      .toolbar {
+        if viewModel.isMetalAvailable {
+          explorerToolbar
+        }
+      }
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .toolbarVisibility(viewModel.state.isPureCanvas ? .hidden : .visible, for: .navigationBar)
+      #else
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbarVisibility(viewModel.state.isPureCanvas ? .hidden : .visible, for: .windowToolbar)
+      #endif
+      .sheet(
+        isPresented: Binding(
+          get: { usesCompactSheet && viewModel.state.isControlsOpen },
+          set: { viewModel.setControlsOpen($0) }
+        )
+      ) {
+        ControlsPanel(viewModel: viewModel, showsCloseButton: true)
+          .presentationDetents([.medium, .large])
+          .presentationDragIndicator(.visible)
+          .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+          .presentationCornerRadius(DesignTokens.Radius.lg)
+      }
+      .inspector(
+        isPresented: Binding(
+          get: { !usesCompactSheet && viewModel.state.isControlsOpen },
+          set: { viewModel.setControlsOpen($0) }
+        )
+      ) {
+        ControlsPanel(viewModel: viewModel, showsCloseButton: false)
+          .inspectorColumnWidth(min: 280, ideal: 300, max: 340)
+      }
+    }
+    .tint(DesignTokens.Colors.primary)
+  }
+
+  @ToolbarContentBuilder
+  private var explorerToolbar: some ToolbarContent {
+    ToolbarItem(placement: .principal) {
+      FractalSwitcher(
+        activeFractal: Binding(
+          get: { viewModel.state.activeFractal },
+          set: { viewModel.switchFractal(to: $0) }
+        )
+      )
+    }
+
+    ToolbarItemGroup(placement: .primaryAction) {
+      StepBackButton(isEnabled: viewModel.state.canStepBack) {
+        viewModel.stepBack()
+      }
+
+      ResetViewButton {
+        viewModel.resetView()
+      }
+
+      ControlsToggleButton(isOpen: viewModel.state.isControlsOpen) {
+        viewModel.toggleControls()
+      }
     }
   }
 
-  @ViewBuilder
-  private func chromeOverlay(containerSize: CGSize) -> some View {
-    let inspectorWidth: CGFloat = 300
-    let toastRightPadding: CGFloat =
-      (!usesCompactSheet && viewModel.state.isControlsOpen)
-      ? (inspectorWidth + DesignTokens.Spacing.md)
-      : 0
-
-    ZStack(alignment: .top) {
-      VStack(spacing: DesignTokens.Spacing.sm) {
-        TopFloatingBar(viewModel: viewModel)
-          .padding(.horizontal, DesignTokens.Spacing.md)
-          .padding(.top, DesignTokens.Spacing.md)
-
+  private var canvasOverlays: some View {
+    ZStack {
+      VStack {
         if viewModel.isZoomLimitToastVisible {
           ZoomLimitToast()
-            .padding(.horizontal, DesignTokens.Spacing.lg)
-            .padding(.trailing, toastRightPadding)
+            .padding(.top, DesignTokens.Spacing.sm)
+            .padding(.horizontal, DesignTokens.Spacing.md)
             .transition(.opacity.combined(with: .move(edge: .top)))
         }
-
         Spacer(minLength: 0)
       }
       .animation(.easeInOut(duration: 0.2), value: viewModel.isZoomLimitToastVisible)
 
-      // Bottom-left ZoomReadout
       VStack {
         Spacer(minLength: 0)
         HStack {
@@ -71,119 +119,25 @@ struct ExplorerScreen: View {
           Spacer(minLength: 0)
         }
         .padding(.leading, DesignTokens.Spacing.md)
-        .padding(
-          .bottom,
-          usesCompactSheet && viewModel.state.isControlsOpen
-            ? (containerSize.height * 0.5 + DesignTokens.Spacing.sm)
-            : DesignTokens.Spacing.md
-        )
-      }
-      .animation(.easeInOut(duration: 0.2), value: viewModel.state.isControlsOpen)
-
-      // Responsive ControlsPanel
-      if viewModel.state.isControlsOpen {
-        controlsOverlay(containerSize: containerSize, inspectorWidth: inspectorWidth)
+        .padding(.bottom, DesignTokens.Spacing.md)
       }
     }
-    .animation(.easeInOut(duration: 0.2), value: viewModel.state.isControlsOpen)
-  }
-
-  @ViewBuilder
-  private func controlsOverlay(containerSize: CGSize, inspectorWidth: CGFloat) -> some View {
-    if usesCompactSheet {
-      VStack {
-        Spacer(minLength: 0)
-        ControlsPanel(viewModel: viewModel, isCompactSheet: true)
-          .frame(maxWidth: .infinity)
-          .frame(height: max(280, containerSize.height * 0.5))
-      }
-      .ignoresSafeArea(edges: .bottom)
-      .transition(.move(edge: .bottom).combined(with: .opacity))
-    } else {
-      HStack {
-        Spacer(minLength: 0)
-        ControlsPanel(viewModel: viewModel, isCompactSheet: false)
-          .frame(width: inspectorWidth)
-          .padding(.top, 84)
-          .padding(.trailing, DesignTokens.Spacing.md)
-          .padding(.bottom, DesignTokens.Spacing.md)
-      }
-      .transition(.move(edge: .trailing).combined(with: .opacity))
-    }
-  }
-}
-
-struct TopFloatingBar: View {
-  let viewModel: ExplorerViewModel
-
-  var body: some View {
-    HStack(spacing: DesignTokens.Spacing.sm) {
-      FractalSwitcher(
-        activeFractal: viewModel.state.activeFractal,
-        onSelect: { kind in
-          viewModel.switchFractal(to: kind)
-        }
-      )
-
-      Spacer(minLength: DesignTokens.Spacing.sm)
-
-      HStack(spacing: DesignTokens.Spacing.xs) {
-        StepBackButton(isEnabled: viewModel.state.canStepBack) {
-          viewModel.stepBack()
-        }
-
-        ResetViewButton {
-          viewModel.resetView()
-        }
-
-        ControlsToggleButton(isOpen: viewModel.state.isControlsOpen) {
-          viewModel.toggleControls()
-        }
-      }
-    }
-    .padding(DesignTokens.Spacing.sm)
-    .fractalisGlassSurface(cornerRadius: DesignTokens.Radius.md)
   }
 }
 
 struct FractalSwitcher: View {
-  let activeFractal: FractalKind
-  let onSelect: (FractalKind) -> Void
+  @Binding var activeFractal: FractalKind
 
   var body: some View {
-    HStack(spacing: DesignTokens.Spacing.xs) {
+    Picker("Fractal", selection: $activeFractal) {
       ForEach(FractalKind.allCases, id: \.self) { kind in
-        let isSelected = kind == activeFractal
-        Button {
-          onSelect(kind)
-        } label: {
-          Text(LocalizedStringKey(kind.displayName))
-            .font(DesignTokens.Typography.body.weight(.medium))
-            .foregroundStyle(
-              isSelected ? DesignTokens.Colors.primary : DesignTokens.Colors.textSecondary
-            )
-            .padding(.horizontal, DesignTokens.Spacing.md)
-            .frame(minHeight: DesignTokens.Ergonomics.minTouchTarget)
-            .background(
-              RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-                .fill(isSelected ? DesignTokens.Colors.primaryTint : Color.clear)
-            )
-            .overlay(
-              RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-                .strokeBorder(
-                  isSelected ? DesignTokens.Colors.primary.opacity(0.28) : Color.clear,
-                  lineWidth: 1
-                )
-            )
-        }
-        .buttonStyle(.plain)
+        Text(LocalizedStringKey(kind.displayName))
+          .tag(kind)
       }
     }
-    .padding(DesignTokens.Spacing.xs)
-    .background(
-      RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-        .fill(DesignTokens.Colors.border.opacity(0.35))
-    )
+    .pickerStyle(.segmented)
+    .labelsHidden()
+    .fixedSize()
   }
 }
 
@@ -193,20 +147,10 @@ struct StepBackButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "arrow.uturn.backward")
-        .font(DesignTokens.Typography.body.weight(.medium))
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
-        .frame(
-          width: DesignTokens.Ergonomics.minTouchTarget,
-          height: DesignTokens.Ergonomics.minTouchTarget
-        )
-        .contentShape(Rectangle())
+      Label("Step Back", systemImage: "arrow.uturn.backward")
     }
-    .buttonStyle(.plain)
     .disabled(!isEnabled)
-    .opacity(isEnabled ? 1.0 : 0.4)
     .help("Step Back")
-    .accessibilityLabel("Step Back")
   }
 }
 
@@ -215,18 +159,9 @@ struct ResetViewButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "arrow.counterclockwise")
-        .font(DesignTokens.Typography.body.weight(.medium))
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
-        .frame(
-          width: DesignTokens.Ergonomics.minTouchTarget,
-          height: DesignTokens.Ergonomics.minTouchTarget
-        )
-        .contentShape(Rectangle())
+      Label("Reset View", systemImage: "arrow.counterclockwise")
     }
-    .buttonStyle(.plain)
     .help("Reset View")
-    .accessibilityLabel("Reset View")
   }
 }
 
@@ -236,29 +171,10 @@ struct ControlsToggleButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "slider.horizontal.3")
-        .font(DesignTokens.Typography.body.weight(.medium))
-        .foregroundStyle(isOpen ? DesignTokens.Colors.primary : DesignTokens.Colors.textPrimary)
-        .frame(
-          width: DesignTokens.Ergonomics.minTouchTarget,
-          height: DesignTokens.Ergonomics.minTouchTarget
-        )
-        .background(
-          RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-            .fill(isOpen ? DesignTokens.Colors.primaryTint : Color.clear)
-        )
-        .overlay(
-          RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-            .strokeBorder(
-              isOpen ? DesignTokens.Colors.primary.opacity(0.28) : Color.clear,
-              lineWidth: 1
-            )
-        )
-        .contentShape(Rectangle())
+      Label("Toggle Controls", systemImage: "slider.horizontal.3")
     }
-    .buttonStyle(.plain)
+    .symbolVariant(isOpen ? .circle.fill : .none)
     .help("Toggle Controls")
-    .accessibilityLabel("Toggle Controls")
   }
 }
 
@@ -289,11 +205,10 @@ struct ZoomReadout: View {
       Text(formattedZoom)
         .font(DesignTokens.Typography.numeric)
         .monospacedDigit()
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
     }
     .padding(.horizontal, DesignTokens.Spacing.md)
     .padding(.vertical, DesignTokens.Spacing.sm)
-    .fractalisGlassSurface(cornerRadius: DesignTokens.Radius.md)
+    .glassEffect(.regular, in: .capsule)
   }
 }
 
@@ -306,52 +221,26 @@ struct ZoomLimitToast: View {
 
       Text("Maximum zoom for this version reached — deep zoom coming soon.")
         .font(DesignTokens.Typography.caption)
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
         .multilineTextAlignment(.center)
     }
     .padding(.horizontal, DesignTokens.Spacing.md)
     .padding(.vertical, DesignTokens.Spacing.sm)
-    .fractalisGlassSurface(cornerRadius: DesignTokens.Radius.md)
+    .glassEffect(.regular, in: .capsule)
   }
 }
 
 struct RenderErrorView: View {
   var body: some View {
-    VStack(spacing: DesignTokens.Spacing.md) {
-      ZStack {
-        RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
-          .fill(DesignTokens.Colors.error.opacity(0.14))
-          .frame(width: 52, height: 52)
-
-        Image(systemName: "exclamationmark.circle")
-          .font(DesignTokens.Typography.title)
-          .foregroundStyle(DesignTokens.Colors.error)
-      }
-
-      Text("Hardware Graphics Required")
-        .font(DesignTokens.Typography.heading)
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
-
+    ContentUnavailableView {
+      Label("Hardware Graphics Required", systemImage: "exclamationmark.triangle")
+        .foregroundStyle(DesignTokens.Colors.error)
+    } description: {
       Text(
         """
         Fractalis could not initialize a Metal GPU pipeline on this device. \
         Hardware graphics support is required to render fractals smoothly.
         """
       )
-      .font(DesignTokens.Typography.body)
-      .foregroundStyle(DesignTokens.Colors.textSecondary)
-      .multilineTextAlignment(.center)
     }
-    .padding(DesignTokens.Spacing.lg)
-    .frame(maxWidth: 400)
-    .background(
-      RoundedRectangle(cornerRadius: DesignTokens.Radius.lg, style: .continuous)
-        .fill(DesignTokens.Colors.surface)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: DesignTokens.Radius.lg, style: .continuous)
-        .strokeBorder(DesignTokens.Colors.border, lineWidth: 1)
-    )
-    .padding(DesignTokens.Spacing.lg)
   }
 }

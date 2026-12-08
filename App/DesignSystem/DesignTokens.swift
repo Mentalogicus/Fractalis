@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Exact 1-to-1 SwiftUI mirror of `documentation/specifications/design-system.md`.
-/// Every view in Fractalis uses these named tokens — never raw colours, font sizes, or spacings.
+/// Exact 1-to-1 SwiftUI mirror of `documentation/specifications/design-system.md`,
+/// layered on top of native iOS 27 and macOS 27 controls and Liquid Glass surfaces.
 enum DesignTokens {
   enum Colors {
     static let background = Color("ColorBackground")
@@ -38,43 +38,9 @@ enum DesignTokens {
     static let md: CGFloat = 12
     static let lg: CGFloat = 16
   }
-
-  enum Ergonomics {
-    #if os(iOS)
-      static let minTouchTarget: CGFloat = 44
-    #else
-      static let minTouchTarget: CGFloat = 32
-    #endif
-  }
 }
 
-struct GlassSurfaceModifier: ViewModifier {
-  let cornerRadius: CGFloat
-
-  func body(content: Content) -> some View {
-    content
-      .background(
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-          .fill(.ultraThinMaterial)
-          .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-              .fill(DesignTokens.Colors.surface.opacity(0.84))
-          )
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-          .strokeBorder(DesignTokens.Colors.border, lineWidth: 1)
-      )
-  }
-}
-
-extension View {
-  func fractalisGlassSurface(cornerRadius: CGFloat = DesignTokens.Radius.md) -> some View {
-    modifier(GlassSurfaceModifier(cornerRadius: cornerRadius))
-  }
-}
-
-/// Named primary button component matching `design-system.md` and `tokens.css`.
+/// Native prominent action button styled with Fractalis's Nebula Violet tint.
 struct PrimaryButton: View {
   let title: LocalizedStringKey
   let systemImage: String?
@@ -88,23 +54,18 @@ struct PrimaryButton: View {
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: DesignTokens.Spacing.sm) {
+      Group {
         if let systemImage {
-          Image(systemName: systemImage)
-            .font(DesignTokens.Typography.body)
+          Label(title, systemImage: systemImage)
+        } else {
+          Text(title)
         }
-        Text(title)
-          .font(DesignTokens.Typography.body.weight(.medium))
-          .lineLimit(1)
       }
-      .foregroundStyle(DesignTokens.Colors.onPrimary)
-      .frame(maxWidth: .infinity, minHeight: DesignTokens.Ergonomics.minTouchTarget)
-      .padding(.horizontal, DesignTokens.Spacing.md)
-      .background(
-        RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-          .fill(DesignTokens.Colors.primary)
-      )
+      .font(DesignTokens.Typography.body.weight(.semibold))
+      .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.borderedProminent)
+    .controlSize(.large)
+    .tint(DesignTokens.Colors.primary)
   }
 }

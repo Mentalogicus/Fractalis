@@ -5,6 +5,22 @@ import SwiftUI
 #if os(iOS)
   import UIKit
 
+  final class InteractiveFractalMTKView: MTKView {
+    var onLayout: ((MTKView) -> Void)?
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      onLayout?(self)
+    }
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      if window != nil {
+        onLayout?(self)
+      }
+    }
+  }
+
   struct FractalCanvas: UIViewRepresentable {
     let viewModel: ExplorerViewModel
 
@@ -12,8 +28,8 @@ import SwiftUI
       Coordinator(viewModel: viewModel)
     }
 
-    func makeUIView(context: Context) -> MTKView {
-      let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
+    func makeUIView(context: Context) -> InteractiveFractalMTKView {
+      let view = InteractiveFractalMTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
       view.isPaused = true
       view.enableSetNeedsDisplay = true
       view.autoResizeDrawable = false
@@ -25,7 +41,7 @@ import SwiftUI
       return view
     }
 
-    func updateUIView(_ uiView: MTKView, context: Context) {
+    func updateUIView(_ uiView: InteractiveFractalMTKView, context: Context) {
       context.coordinator.sync(to: uiView)
     }
 
@@ -40,7 +56,7 @@ import SwiftUI
         self.viewModel = viewModel
       }
 
-      func attach(to view: MTKView) {
+      func attach(to view: InteractiveFractalMTKView) {
         guard let device = view.device,
           let metalRenderer = FractalMetalRenderer(
             device: device,
@@ -60,6 +76,9 @@ import SwiftUI
         }
         renderer = metalRenderer
         view.delegate = metalRenderer
+        view.onLayout = { [weak metalRenderer] mtkView in
+          metalRenderer?.handleLayout(in: mtkView)
+        }
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.maximumNumberOfTouches = 2
@@ -80,9 +99,8 @@ import SwiftUI
         view.addGestureRecognizer(singleTap)
       }
 
-      func sync(to view: MTKView) {
+      func sync(to view: InteractiveFractalMTKView) {
         viewModel.updateViewportSize(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
-        renderer?.applyResolutionScale(to: view)
         renderer?.updateSnapshot(viewModel.renderSnapshot, in: view)
       }
 
@@ -162,7 +180,7 @@ import SwiftUI
     var onZoom: ((Double, Point2D, Size2D) -> Void)?
     var onZoomEnded: (() -> Void)?
     var onDoubleClick: ((Point2D, Size2D) -> Void)?
-    var onViewportResize: ((Size2D) -> Void)?
+    var onLayout: ((MTKView) -> Void)?
 
     private var lastDragLocation: NSPoint?
     private var wheelEndTask: Task<Void, Never>?
@@ -171,7 +189,14 @@ import SwiftUI
 
     override func layout() {
       super.layout()
-      onViewportResize?(Size2D(width: Double(bounds.width), height: Double(bounds.height)))
+      onLayout?(self)
+    }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if window != nil {
+        onLayout?(self)
+      }
     }
 
     private func topLeftPoint(from event: NSEvent) -> Point2D {
@@ -286,6 +311,9 @@ import SwiftUI
         }
         renderer = metalRenderer
         view.delegate = metalRenderer
+        view.onLayout = { [weak metalRenderer] mtkView in
+          metalRenderer?.handleLayout(in: mtkView)
+        }
 
         view.onPanBegan = { [weak viewModel] in
           viewModel?.beginInteractiveGesture()
@@ -305,14 +333,10 @@ import SwiftUI
         view.onDoubleClick = { [weak viewModel] anchor, size in
           viewModel?.animatedDoubleTapZoom(at: anchor, viewportSize: size)
         }
-        view.onViewportResize = { [weak viewModel] size in
-          viewModel?.updateViewportSize(size)
-        }
       }
 
       func sync(to view: InteractiveFractalMTKView) {
         viewModel.updateViewportSize(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
-        renderer?.applyResolutionScale(to: view)
         renderer?.updateSnapshot(viewModel.renderSnapshot, in: view)
       }
     }

@@ -3,68 +3,44 @@ import SwiftUI
 
 struct ControlsPanel: View {
   let viewModel: ExplorerViewModel
-  let isCompactSheet: Bool
+  let showsCloseButton: Bool
 
   var body: some View {
-    VStack(spacing: 0) {
-      if isCompactSheet {
-        Capsule()
-          .fill(DesignTokens.Colors.border)
-          .frame(width: 36, height: 4)
-          .padding(.top, DesignTokens.Spacing.sm)
-      }
-
-      header
-
-      Divider()
-        .overlay(DesignTokens.Colors.border)
-
-      ScrollView {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) {
-          IterationsControl(viewModel: viewModel)
-
-          if viewModel.state.activeFractal == .julia {
-            Divider()
-              .overlay(DesignTokens.Colors.border)
-            JuliaControls(viewModel: viewModel)
-          }
-
-          Divider()
-            .overlay(DesignTokens.Colors.border)
-
-          CoordinatesCard(viewModel: viewModel)
+    Group {
+      if showsCloseButton {
+        NavigationStack {
+          controlsForm
+            .navigationTitle("Controls")
+            #if os(iOS)
+              .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) {
+                Button("Close Controls", systemImage: "xmark") {
+                  viewModel.setControlsOpen(false)
+                }
+              }
+            }
         }
-        .padding(DesignTokens.Spacing.md)
+      } else {
+        controlsForm
+          .navigationTitle("Controls")
       }
     }
-    .fractalisGlassSurface(cornerRadius: DesignTokens.Radius.lg)
+    .tint(DesignTokens.Colors.primary)
   }
 
-  private var header: some View {
-    HStack {
-      Text("Controls")
-        .font(DesignTokens.Typography.heading)
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
+  private var controlsForm: some View {
+    Form {
+      IterationsControl(viewModel: viewModel)
 
-      Spacer()
-
-      Button {
-        viewModel.setControlsOpen(false)
-      } label: {
-        Image(systemName: "xmark")
-          .font(DesignTokens.Typography.body.weight(.medium))
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-          .frame(
-            width: DesignTokens.Ergonomics.minTouchTarget,
-            height: DesignTokens.Ergonomics.minTouchTarget
-          )
-          .contentShape(Rectangle())
+      if viewModel.state.activeFractal == .julia {
+        JuliaControls(viewModel: viewModel)
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Close Controls")
+
+      CoordinatesCard(viewModel: viewModel)
     }
-    .padding(.horizontal, DesignTokens.Spacing.md)
-    .padding(.vertical, isCompactSheet ? DesignTokens.Spacing.sm : DesignTokens.Spacing.md)
+    .formStyle(.grouped)
   }
 }
 
@@ -86,27 +62,11 @@ struct IterationsControl: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-      HStack {
-        Text("Max iterations")
-          .font(DesignTokens.Typography.body)
-          .foregroundStyle(DesignTokens.Colors.textPrimary)
-
-        Spacer()
-
-        Text("\(viewModel.state.activeIterations)")
-          .font(DesignTokens.Typography.numeric)
-          .monospacedDigit()
-          .foregroundStyle(DesignTokens.Colors.textPrimary)
-          .padding(.horizontal, DesignTokens.Spacing.sm)
-          .padding(.vertical, DesignTokens.Spacing.xs)
-          .background(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-              .fill(DesignTokens.Colors.border.opacity(0.35))
-          )
-      }
-
-      AutoIterationsToggle(isAuto: isAutoBinding)
+    Section {
+      AutoIterationsToggle(
+        isAuto: isAutoBinding,
+        activeIterations: viewModel.state.activeIterations
+      )
 
       IterationsSlider(
         value: manualSliderBinding,
@@ -116,26 +76,28 @@ struct IterationsControl: View {
           viewModel.setManualIterations(viewModel.state.manualIterations, isEditing: editing)
         }
       )
+    } header: {
+      Text("Max iterations")
     }
   }
 }
 
 struct AutoIterationsToggle: View {
   @Binding var isAuto: Bool
+  let activeIterations: Int
 
   var body: some View {
-    HStack {
-      Text("Auto (scales with zoom)")
-        .font(DesignTokens.Typography.caption)
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-
-      Spacer()
-
-      Toggle("", isOn: $isAuto)
-        .labelsHidden()
-        .tint(DesignTokens.Colors.primary)
-        .accessibilityLabel("Auto (scales with zoom)")
+    Toggle(isOn: $isAuto) {
+      HStack {
+        Text("Auto (scales with zoom)")
+        Spacer()
+        Text("\(activeIterations)")
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+      }
     }
+    .tint(DesignTokens.Colors.primary)
   }
 }
 
@@ -147,18 +109,12 @@ struct IterationsSlider: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-      HStack {
-        Text("Manual limit")
-          .font(DesignTokens.Typography.caption)
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-
-        Spacer()
-
+      LabeledContent("Manual limit") {
         Text("\(displayValue)")
           .font(DesignTokens.Typography.numeric)
           .monospacedDigit()
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
       }
+      .foregroundStyle(isDisabled ? .tertiary : .secondary)
 
       Slider(
         value: $value,
@@ -172,7 +128,6 @@ struct IterationsSlider: View {
       .tint(DesignTokens.Colors.primary)
       .disabled(isDisabled)
     }
-    .opacity(isDisabled ? 0.5 : 1.0)
   }
 }
 
@@ -194,36 +149,14 @@ struct JuliaControls: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-      HStack {
-        Text("Julia constant (c)")
-          .font(DesignTokens.Typography.body)
-          .foregroundStyle(DesignTokens.Colors.textPrimary)
-
-        Spacer()
-
-        HStack(spacing: DesignTokens.Spacing.xs) {
-          if viewModel.pasteBadgeState != .hidden {
-            StatusPill(
-              title: viewModel.pasteBadgeState == .pasted ? "Pasted" : "Invalid",
-              isError: viewModel.pasteBadgeState == .invalid
-            )
-            .transition(.opacity.combined(with: .scale(scale: 0.92)))
-          }
-
-          PasteJuliaConstantButton {
-            viewModel.pasteJuliaConstant()
-          }
-        }
-      }
-      .animation(.easeInOut(duration: 0.15), value: viewModel.pasteBadgeState)
-
+    Section {
       JuliaPresetPicker(
         activePreset: viewModel.state.matchingJuliaPreset,
         onSelect: { preset in
           viewModel.selectJuliaPreset(preset)
         }
       )
+      .listRowInsets(EdgeInsets(top: DesignTokens.Spacing.sm, leading: 0, bottom: DesignTokens.Spacing.sm, trailing: 0))
 
       ParameterSlider(
         title: "Real (cₓ)",
@@ -246,6 +179,21 @@ struct JuliaControls: View {
           viewModel.setJuliaImag(viewModel.state.juliaImag, isEditing: editing)
         }
       )
+    } header: {
+      HStack {
+        Text("Julia constant (c)")
+        Spacer()
+        if viewModel.pasteBadgeState != .hidden {
+          StatusBadge(
+            title: viewModel.pasteBadgeState == .pasted ? "Pasted" : "Invalid",
+            isError: viewModel.pasteBadgeState == .invalid
+          )
+        }
+        PasteJuliaConstantButton {
+          viewModel.pasteJuliaConstant()
+        }
+      }
+      .animation(.easeInOut(duration: 0.15), value: viewModel.pasteBadgeState)
     }
   }
 }
@@ -255,18 +203,11 @@ struct PasteJuliaConstantButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "doc.on.clipboard")
-        .font(DesignTokens.Typography.caption.weight(.medium))
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .frame(
-          width: DesignTokens.Ergonomics.minTouchTarget,
-          height: DesignTokens.Ergonomics.minTouchTarget
-        )
-        .contentShape(Rectangle())
+      Label("Paste coordinates into c", systemImage: "doc.on.clipboard")
+        .labelStyle(.iconOnly)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.borderless)
     .help("Paste coordinates into c")
-    .accessibilityLabel("Paste coordinates into c")
   }
 }
 
@@ -279,32 +220,17 @@ struct JuliaPresetPicker: View {
       HStack(spacing: DesignTokens.Spacing.sm) {
         ForEach(JuliaPreset.curated) { preset in
           let isActive = preset == activePreset
-          Button {
+          Button(preset.name) {
             onSelect(preset)
-          } label: {
-            Text(preset.name)
-              .font(DesignTokens.Typography.caption.weight(.medium))
-              .foregroundStyle(
-                isActive ? DesignTokens.Colors.primary : DesignTokens.Colors.textSecondary
-              )
-              .padding(.horizontal, DesignTokens.Spacing.md)
-              .frame(minHeight: DesignTokens.Ergonomics.minTouchTarget)
-              .background(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-                  .fill(isActive ? DesignTokens.Colors.primaryTint : Color.clear)
-              )
-              .overlay(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-                  .strokeBorder(
-                    isActive ? DesignTokens.Colors.primary : DesignTokens.Colors.border,
-                    lineWidth: 1
-                  )
-              )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(.bordered)
+          .buttonBorderShape(.capsule)
+          .controlSize(.small)
+          .tint(isActive ? DesignTokens.Colors.primary : .secondary)
+          .fontWeight(isActive ? .semibold : .regular)
         }
       }
-      .padding(.vertical, 2)
+      .padding(.horizontal, DesignTokens.Spacing.md)
     }
   }
 }
@@ -319,23 +245,10 @@ struct ParameterSlider: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-      HStack {
-        Text(title)
-          .font(DesignTokens.Typography.caption)
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-
-        Spacer()
-
+      LabeledContent(title) {
         Text(formattedValue)
           .font(DesignTokens.Typography.numeric)
           .monospacedDigit()
-          .foregroundStyle(DesignTokens.Colors.textPrimary)
-          .padding(.horizontal, DesignTokens.Spacing.sm)
-          .padding(.vertical, DesignTokens.Spacing.xs)
-          .background(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-              .fill(DesignTokens.Colors.border.opacity(0.35))
-          )
       }
 
       Slider(value: $value, in: range, step: step, onEditingChanged: onEditingChanged)
@@ -348,27 +261,7 @@ struct CoordinatesCard: View {
   let viewModel: ExplorerViewModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-      HStack {
-        Text("Coordinates")
-          .font(DesignTokens.Typography.caption)
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-
-        Spacer()
-
-        HStack(spacing: DesignTokens.Spacing.xs) {
-          if viewModel.isCopiedBadgeVisible {
-            StatusPill(title: "Copied", systemImage: "checkmark", isError: false)
-              .transition(.opacity.combined(with: .scale(scale: 0.92)))
-          }
-
-          CopyCoordinatesButton {
-            viewModel.copyCoordinates()
-          }
-        }
-      }
-      .animation(.easeInOut(duration: 0.15), value: viewModel.isCopiedBadgeVisible)
-
+    Section {
       CenterReadout(
         centerReal: viewModel.formattedCenterReal,
         centerImag: viewModel.formattedCenterImag,
@@ -379,18 +272,28 @@ struct CoordinatesCard: View {
         ExploreJuliaHereButton {
           viewModel.exploreJuliaHere()
         }
-        .padding(.top, DesignTokens.Spacing.xs)
+        .listRowInsets(
+          EdgeInsets(
+            top: DesignTokens.Spacing.sm,
+            leading: DesignTokens.Spacing.md,
+            bottom: DesignTokens.Spacing.sm,
+            trailing: DesignTokens.Spacing.md
+          )
+        )
       }
+    } header: {
+      HStack {
+        Text("Coordinates")
+        Spacer()
+        if viewModel.isCopiedBadgeVisible {
+          StatusBadge(title: "Copied", systemImage: "checkmark", isError: false)
+        }
+        CopyCoordinatesButton {
+          viewModel.copyCoordinates()
+        }
+      }
+      .animation(.easeInOut(duration: 0.15), value: viewModel.isCopiedBadgeVisible)
     }
-    .padding(DesignTokens.Spacing.md)
-    .background(
-      RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
-        .fill(DesignTokens.Colors.background.opacity(0.65))
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
-        .strokeBorder(DesignTokens.Colors.border, lineWidth: 1)
-    )
   }
 }
 
@@ -400,27 +303,24 @@ struct CenterReadout: View {
   let zoom: String
 
   var body: some View {
-    VStack(spacing: DesignTokens.Spacing.xs) {
-      row(label: "Re", value: centerReal)
-      row(label: "Im", value: centerImag)
-      row(label: "Zoom", value: zoom)
-    }
-  }
-
-  private func row(label: LocalizedStringKey, value: String) -> some View {
-    HStack {
-      Text(label)
-        .font(DesignTokens.Typography.caption)
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-
-      Spacer()
-
-      Text(value)
-        .font(DesignTokens.Typography.numeric)
-        .monospacedDigit()
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
-        .lineLimit(1)
-        .truncationMode(.tail)
+    Group {
+      LabeledContent("Re") {
+        Text(centerReal)
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+          .lineLimit(1)
+      }
+      LabeledContent("Im") {
+        Text(centerImag)
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+          .lineLimit(1)
+      }
+      LabeledContent("Zoom") {
+        Text(zoom)
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+      }
     }
   }
 }
@@ -430,18 +330,11 @@ struct CopyCoordinatesButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "doc.on.doc")
-        .font(DesignTokens.Typography.caption.weight(.medium))
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .frame(
-          width: DesignTokens.Ergonomics.minTouchTarget,
-          height: DesignTokens.Ergonomics.minTouchTarget
-        )
-        .contentShape(Rectangle())
+      Label("Copy coordinates", systemImage: "doc.on.doc")
+        .labelStyle(.iconOnly)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.borderless)
     .help("Copy coordinates")
-    .accessibilityLabel("Copy coordinates")
   }
 }
 
@@ -453,7 +346,7 @@ struct ExploreJuliaHereButton: View {
   }
 }
 
-private struct StatusPill: View {
+private struct StatusBadge: View {
   let title: LocalizedStringKey
   let systemImage: String?
   let isError: Bool
@@ -468,16 +361,16 @@ private struct StatusPill: View {
     HStack(spacing: DesignTokens.Spacing.xs) {
       if let systemImage {
         Image(systemName: systemImage)
-          .font(DesignTokens.Typography.caption.weight(.semibold))
+          .font(.caption2.weight(.bold))
       }
       Text(title)
-        .font(DesignTokens.Typography.caption.weight(.medium))
+        .font(.caption2.weight(.semibold))
     }
     .foregroundStyle(isError ? DesignTokens.Colors.onError : DesignTokens.Colors.onSuccess)
     .padding(.horizontal, DesignTokens.Spacing.sm)
     .padding(.vertical, 2)
     .background(
-      RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
+      Capsule(style: .continuous)
         .fill(isError ? DesignTokens.Colors.error : DesignTokens.Colors.success)
     )
   }
