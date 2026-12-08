@@ -6,11 +6,20 @@ struct ExplorerScreen: View {
 
   #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
   #endif
 
   private var usesCompactSheet: Bool {
     #if os(iOS)
       horizontalSizeClass == .compact
+    #else
+      false
+    #endif
+  }
+
+  private var isCompactHeight: Bool {
+    #if os(iOS)
+      verticalSizeClass == .compact
     #else
       false
     #endif
@@ -102,39 +111,64 @@ struct ExplorerScreen: View {
   }
 
   private var canvasOverlays: some View {
-    ZStack {
-      VStack {
-        if viewModel.isZoomLimitToastVisible {
-          ZoomLimitToast()
-            .padding(.top, DesignTokens.Spacing.sm)
-            .padding(.horizontal, DesignTokens.Spacing.md)
-            .transition(.opacity.combined(with: .move(edge: .top)))
-        }
-        Spacer(minLength: 0)
-      }
-      .animation(.easeInOut(duration: 0.2), value: viewModel.isZoomLimitToastVisible)
+    GeometryReader { proxy in
+      let isWideLayout = proxy.size.width >= 560 || isCompactHeight
 
-      VStack(spacing: DesignTokens.Spacing.sm) {
-        Spacer(minLength: 0)
-
-        HStack {
-          ZoomReadout(
-            formattedZoom: viewModel.formattedZoom,
-            isSharpening: viewModel.isSharpening
-          )
+      ZStack {
+        VStack {
+          if viewModel.isZoomLimitToastVisible {
+            ZoomLimitToast()
+              .padding(.top, DesignTokens.Spacing.sm)
+              .padding(.horizontal, DesignTokens.Spacing.md)
+              .transition(.opacity.combined(with: .move(edge: .top)))
+          }
           Spacer(minLength: 0)
         }
-        .padding(.horizontal, DesignTokens.Spacing.md)
+        .animation(.easeInOut(duration: 0.2), value: viewModel.isZoomLimitToastVisible)
 
-        if showsJuliaOverlay {
-          JuliaOverlayBar(viewModel: viewModel)
-            .frame(maxWidth: 460)
+        VStack(spacing: DesignTokens.Spacing.sm) {
+          Spacer(minLength: 0)
+
+          if isWideLayout {
+            HStack(alignment: .bottom, spacing: DesignTokens.Spacing.md) {
+              ZoomReadout(
+                formattedZoom: viewModel.formattedZoom,
+                isSharpening: viewModel.isSharpening
+              )
+
+              if showsJuliaOverlay {
+                Spacer(minLength: 0)
+                JuliaOverlayBar(
+                  viewModel: viewModel,
+                  usesSideBySideSliders: isCompactHeight
+                )
+                .frame(maxWidth: isCompactHeight ? 580 : 440)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+              }
+
+              Spacer(minLength: 0)
+            }
             .padding(.horizontal, DesignTokens.Spacing.md)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+          } else {
+            HStack {
+              ZoomReadout(
+                formattedZoom: viewModel.formattedZoom,
+                isSharpening: viewModel.isSharpening
+              )
+              Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DesignTokens.Spacing.md)
+
+            if showsJuliaOverlay {
+              JuliaOverlayBar(viewModel: viewModel, usesSideBySideSliders: false)
+                .padding(.horizontal, DesignTokens.Spacing.md)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+          }
         }
+        .padding(.bottom, isCompactHeight ? DesignTokens.Spacing.sm : DesignTokens.Spacing.md)
+        .animation(.easeInOut(duration: 0.2), value: showsJuliaOverlay)
       }
-      .padding(.bottom, DesignTokens.Spacing.md)
-      .animation(.easeInOut(duration: 0.2), value: showsJuliaOverlay)
     }
   }
 }
@@ -228,6 +262,7 @@ struct ZoomReadout: View {
 
 struct JuliaOverlayBar: View {
   let viewModel: ExplorerViewModel
+  let usesSideBySideSliders: Bool
 
   private var realBinding: Binding<Double> {
     Binding(
@@ -243,20 +278,71 @@ struct JuliaOverlayBar: View {
     )
   }
 
-  var body: some View {
-    VStack(spacing: DesignTokens.Spacing.sm) {
-      JuliaPresetPicker(
-        activePreset: viewModel.state.matchingJuliaPreset,
-        onSelect: { preset in
-          viewModel.selectJuliaPreset(preset)
-        }
-      )
+  private var activePresetTitle: String {
+    viewModel.state.matchingJuliaPreset?.name ?? "Custom"
+  }
 
-      VStack(spacing: DesignTokens.Spacing.xs) {
+  var body: some View {
+    VStack(spacing: usesSideBySideSliders ? DesignTokens.Spacing.xs : DesignTokens.Spacing.sm) {
+      HStack {
+        presetMenu
+        Spacer(minLength: 0)
+      }
+
+      slidersContent
+    }
+    .padding(.horizontal, DesignTokens.Spacing.md)
+    .padding(.vertical, usesSideBySideSliders ? DesignTokens.Spacing.sm : DesignTokens.Spacing.md)
+    .background(
+      RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .fill(DesignTokens.Colors.background.opacity(0.72))
+    )
+    .glassEffect(.regular, in: .rect(cornerRadius: 24))
+  }
+
+  private var presetMenu: some View {
+    Menu {
+      ForEach(JuliaPreset.curated) { preset in
+        Button {
+          viewModel.selectJuliaPreset(preset)
+        } label: {
+          if preset == viewModel.state.matchingJuliaPreset {
+            Label(preset.name, systemImage: "checkmark")
+          } else {
+            Text(preset.name)
+          }
+        }
+      }
+    } label: {
+      HStack(spacing: DesignTokens.Spacing.xs) {
+        Image(systemName: "sparkles")
+          .font(DesignTokens.Typography.caption)
+        Text(activePresetTitle)
+          .font(DesignTokens.Typography.caption.weight(.semibold))
+          .lineLimit(1)
+        Image(systemName: "chevron.up.chevron.down")
+          .font(.caption2.weight(.semibold))
+      }
+      .foregroundStyle(DesignTokens.Colors.primary)
+      .padding(.horizontal, DesignTokens.Spacing.sm)
+      .padding(.vertical, DesignTokens.Spacing.xs)
+      .background(
+        Capsule(style: .continuous)
+          .fill(DesignTokens.Colors.primaryTint.opacity(0.65))
+      )
+    }
+    .buttonStyle(.plain)
+  }
+
+  @ViewBuilder
+  private var slidersContent: some View {
+    if usesSideBySideSliders {
+      HStack(spacing: DesignTokens.Spacing.md) {
         compactSliderRow(
           label: "cₓ",
           formattedValue: viewModel.formattedJuliaReal,
           value: realBinding,
+          valueWidth: 66,
           onEditingChanged: { editing in
             viewModel.setJuliaReal(viewModel.state.juliaReal, isEditing: editing)
           }
@@ -266,32 +352,49 @@ struct JuliaOverlayBar: View {
           label: "cᵧ",
           formattedValue: viewModel.formattedJuliaImag,
           value: imagBinding,
+          valueWidth: 66,
           onEditingChanged: { editing in
             viewModel.setJuliaImag(viewModel.state.juliaImag, isEditing: editing)
           }
         )
       }
-      .padding(.horizontal, DesignTokens.Spacing.md)
+    } else {
+      VStack(spacing: DesignTokens.Spacing.xs) {
+        compactSliderRow(
+          label: "cₓ",
+          formattedValue: viewModel.formattedJuliaReal,
+          value: realBinding,
+          valueWidth: 74,
+          onEditingChanged: { editing in
+            viewModel.setJuliaReal(viewModel.state.juliaReal, isEditing: editing)
+          }
+        )
+
+        compactSliderRow(
+          label: "cᵧ",
+          formattedValue: viewModel.formattedJuliaImag,
+          value: imagBinding,
+          valueWidth: 74,
+          onEditingChanged: { editing in
+            viewModel.setJuliaImag(viewModel.state.juliaImag, isEditing: editing)
+          }
+        )
+      }
     }
-    .padding(.vertical, DesignTokens.Spacing.md)
-    .background(
-      RoundedRectangle(cornerRadius: 24, style: .continuous)
-        .fill(DesignTokens.Colors.background.opacity(0.68))
-    )
-    .glassEffect(.regular, in: .rect(cornerRadius: 24))
   }
 
   private func compactSliderRow(
     label: String,
     formattedValue: String,
     value: Binding<Double>,
+    valueWidth: CGFloat,
     onEditingChanged: @escaping (Bool) -> Void
   ) -> some View {
     HStack(spacing: DesignTokens.Spacing.sm) {
       Text(label)
         .font(DesignTokens.Typography.caption.weight(.semibold))
         .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .frame(width: 22, alignment: .leading)
+        .frame(width: 20, alignment: .leading)
 
       Slider(
         value: value,
@@ -305,7 +408,7 @@ struct JuliaOverlayBar: View {
         .font(DesignTokens.Typography.numeric)
         .monospacedDigit()
         .foregroundStyle(DesignTokens.Colors.textPrimary)
-        .frame(width: 74, alignment: .trailing)
+        .frame(width: valueWidth, alignment: .trailing)
     }
   }
 }
