@@ -22,6 +22,9 @@ final class ExplorerViewModel {
   private let store: ExplorerStateStore
 
   private(set) var state: ExplorerState
+  /// Updated independently during live colour cycling so 60–120fps ticks do not
+  /// trigger toolbar or full-screen SwiftUI re-evaluations (preserving touch responsiveness).
+  private(set) var livePaletteOffset: Double
   private(set) var isMetalAvailable: Bool
   private(set) var isSharpening = false
   private(set) var isZoomLimitToastVisible = false
@@ -40,6 +43,7 @@ final class ExplorerViewModel {
     let loaded = store.load()
     self.engine = ExplorerEngine(state: loaded)
     self.state = loaded
+    self.livePaletteOffset = loaded.palette.offset
     self.isMetalAvailable = MTLCreateSystemDefaultDevice() != nil
   }
 
@@ -81,7 +85,7 @@ final class ExplorerViewModel {
   }
 
   var formattedPaletteOffset: String {
-    PaletteSettings.formatOffset(state.palette.offset)
+    PaletteSettings.formatOffset(livePaletteOffset)
   }
 
   var formattedPaletteDensity: String {
@@ -265,8 +269,10 @@ final class ExplorerViewModel {
   }
 
   func advancePaletteCycle(deltaTime: Double) -> Double {
-    apply(engine.advancePaletteCycle(deltaTime: deltaTime), persist: false)
-    return state.palette.offset
+    engine.advancePaletteCycle(deltaTime: deltaTime)
+    let offset = engine.state.palette.offset
+    livePaletteOffset = offset
+    return offset
   }
 
   func setPaletteDensity(_ value: Double, isEditing: Bool) {
@@ -307,6 +313,7 @@ final class ExplorerViewModel {
 
   private func apply(_ result: ExplorerTransitionResult, persist: Bool = true) {
     state = engine.state
+    livePaletteOffset = engine.state.palette.offset
     if result.hitMaxZoomLimit {
       showZoomLimitToast()
     }

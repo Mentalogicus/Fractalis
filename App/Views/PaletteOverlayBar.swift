@@ -42,13 +42,6 @@ struct PaletteOverlayBar: View {
   let usesSideBySideSliders: Bool
   let onClose: () -> Void
 
-  private var offsetBinding: Binding<Double> {
-    Binding(
-      get: { viewModel.state.palette.offset },
-      set: { viewModel.setPaletteOffset($0, isEditing: true) }
-    )
-  }
-
   private var densityLogBinding: Binding<Double> {
     Binding(
       get: { log2(viewModel.state.palette.density) },
@@ -168,16 +161,7 @@ struct PaletteOverlayBar: View {
 
   @ViewBuilder
   private var slidersContent: some View {
-    let offsetSlider = PaletteSliderRow(
-      label: "Offset",
-      formattedValue: viewModel.formattedPaletteOffset,
-      sizingTemplate: "100%",
-      value: offsetBinding,
-      range: 0.0...1.0,
-      onEditingChanged: { editing in
-        viewModel.setPaletteOffset(viewModel.state.palette.offset, isEditing: editing)
-      }
-    )
+    let offsetSlider = PaletteOffsetSliderRow(viewModel: viewModel)
 
     let densitySlider = PaletteSliderRow(
       label: "Density",
@@ -201,6 +185,31 @@ struct PaletteOverlayBar: View {
         densitySlider
       }
     }
+  }
+}
+
+/// Isolated subview so only the Offset slider tracks `livePaletteOffset` during 60–120fps colour cycling.
+private struct PaletteOffsetSliderRow: View {
+  let viewModel: ExplorerViewModel
+
+  private var offsetBinding: Binding<Double> {
+    Binding(
+      get: { viewModel.livePaletteOffset },
+      set: { viewModel.setPaletteOffset($0, isEditing: true) }
+    )
+  }
+
+  var body: some View {
+    PaletteSliderRow(
+      label: "Offset",
+      formattedValue: viewModel.formattedPaletteOffset,
+      sizingTemplate: "100%",
+      value: offsetBinding,
+      range: 0.0...1.0,
+      onEditingChanged: { editing in
+        viewModel.setPaletteOffset(viewModel.livePaletteOffset, isEditing: editing)
+      }
+    )
   }
 }
 
