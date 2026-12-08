@@ -239,22 +239,44 @@ public struct ExplorerEngine: Sendable {
       state.juliaHistory = juliaHistory
     }
 
-    state.juliaReal = FractalMath.clampJuliaParameter(mandel.centerReal.doubleValue)
-    state.juliaImag = FractalMath.clampJuliaParameter(mandel.centerImag.doubleValue)
+    state.juliaRealBig = mandel.centerRealBig.clamped(to: FractalMath.juliaParameterRange)
+    state.juliaImagBig = mandel.centerImagBig.clamped(to: FractalMath.juliaParameterRange)
     state.juliaView = .defaultJulia
     state.activeFractal = .julia
     state.isControlsOpen = false
     return ExplorerTransitionResult()
   }
 
-  /// Parses clipboard text and updates `juliaReal` / `juliaImag` if valid.
+  /// Parses clipboard text and updates `juliaRealBig` / `juliaImagBig` at full arbitrary precision if valid.
   @discardableResult
   public mutating func pasteJuliaConstant(from text: String) -> Bool {
-    guard let parsed = FractalMath.parseCoordinates(text) else {
+    guard let parsed = FractalMath.parseDeepCoordinates(text, coordinateRange: FractalMath.juliaParameterRange) else {
       return false
     }
-    state.juliaReal = parsed.real
-    state.juliaImag = parsed.imag
+    state.juliaRealBig = parsed.real
+    state.juliaImagBig = parsed.imag
+    return true
+  }
+
+  /// Parses clipboard text (including optional `Zoom:`) and jumps the active viewport to that location
+  /// at full arbitrary precision, pushing the previous viewport onto `activeHistory`.
+  @discardableResult
+  public mutating func pasteViewportCoordinates(from text: String) -> Bool {
+    guard let parsed = FractalMath.parseDeepCoordinates(text, coordinateRange: FractalMath.coordinateRange) else {
+      return false
+    }
+    endGestureIfNeeded()
+    let previous = state.activeViewport
+    let targetLog10 = parsed.log10Zoom ?? previous.log10Zoom
+    let target = ViewportState(
+      centerRealBig: parsed.real,
+      centerImagBig: parsed.imag,
+      log10Zoom: targetLog10
+    )
+    if target != previous {
+      pushHistory(previous)
+      state.activeViewport = target
+    }
     return true
   }
 

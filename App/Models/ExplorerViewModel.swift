@@ -15,6 +15,13 @@ enum PasteBadgeState: Equatable {
   case invalid
 }
 
+enum CoordinatesBadgeState: Equatable {
+  case hidden
+  case copied
+  case pasted
+  case invalid
+}
+
 @MainActor
 @Observable
 final class ExplorerViewModel {
@@ -27,14 +34,13 @@ final class ExplorerViewModel {
   private(set) var livePaletteOffset: Double
   private(set) var isMetalAvailable: Bool
   private(set) var isSharpening = false
-  private(set) var isZoomLimitToastVisible = false
-  private(set) var isCopiedBadgeVisible = false
+  private(set) var deepRenderProgress: Double?
+  private(set) var coordinatesBadgeState: CoordinatesBadgeState = .hidden
   private(set) var pasteBadgeState: PasteBadgeState = .hidden
   private(set) var isInteracting = false
   private(set) var viewportSize = Size2D(width: 800, height: 600)
 
-  private var toastTask: Task<Void, Never>?
-  private var copiedTask: Task<Void, Never>?
+  private var coordinatesBadgeTask: Task<Void, Never>?
   private var pasteBadgeTask: Task<Void, Never>?
   private var zoomAnimationTask: Task<Void, Never>?
 
@@ -52,8 +58,8 @@ final class ExplorerViewModel {
       fractal: state.activeFractal,
       viewport: state.activeViewport,
       maxIterations: state.activeIterations,
-      juliaReal: state.juliaReal,
-      juliaImag: state.juliaImag,
+      juliaRealBig: state.juliaRealBig,
+      juliaImagBig: state.juliaImagBig,
       palette: state.palette,
       isCyclingPalette: state.isCyclingPalette,
       isInteracting: isInteracting
@@ -61,15 +67,21 @@ final class ExplorerViewModel {
   }
 
   var formattedZoom: String {
-    FractalMath.formatZoom(state.activeViewport.zoom)
+    FractalMath.formatZoom(log10Zoom: state.activeViewport.log10Zoom)
   }
 
   var formattedCenterReal: String {
-    FractalMath.formatCoordinate(state.activeViewport.centerReal.doubleValue, zoom: state.activeViewport.zoom)
+    FractalMath.formatCoordinatePreview(
+      state.activeViewport.centerRealBig,
+      log10Zoom: state.activeViewport.log10Zoom
+    )
   }
 
   var formattedCenterImag: String {
-    FractalMath.formatCoordinate(state.activeViewport.centerImag.doubleValue, zoom: state.activeViewport.zoom)
+    FractalMath.formatCoordinatePreview(
+      state.activeViewport.centerImagBig,
+      log10Zoom: state.activeViewport.log10Zoom
+    )
   }
 
   var formattedJuliaReal: String {
@@ -102,6 +114,10 @@ final class ExplorerViewModel {
 
   func setSharpening(_ sharpening: Bool) {
     isSharpening = sharpening
+  }
+
+  func setDeepRenderProgress(_ progress: Double?) {
+    deepRenderProgress = progress
   }
 
   func updateViewportSize(_ size: Size2D) {
@@ -137,13 +153,6 @@ final class ExplorerViewModel {
 
   func animatedDoubleTapZoom(at anchor: Point2D, viewportSize: Size2D) {
     cancelZoomAnimation()
-    let startViewport = state.activeViewport
-    let check = FractalMath.zoomedViewport(from: startViewport, factor: 2.0, anchor: anchor, viewportSize: viewportSize)
-    if check.hitMaxZoomLimit && check.viewport == startViewport {
-      showZoomLimitToast()
-      return
-    }
-
     // Push the pre-zoom view cleanly once and animate smoothly over 220 ms (14 steps ~60 fps)
     engine.beginGesture()
     isInteracting = true
@@ -189,7 +198,7 @@ final class ExplorerViewModel {
 
   func setManualIterations(_ value: Int, isEditing: Bool) {
     isInteracting = isEditing
-    let snapped = (value / FractalMath.manualIterationsStep) * FractalMath.manualIterationsStep
+    let snapped = FractalMath.snapManualIterations(value)
     apply(engine.setManualIterations(snapped), persist: !isEditing)
   }
 
@@ -221,24 +230,23 @@ final class ExplorerViewModel {
       NSPasteboard.general.setString(text, forType: .string)
     #endif
 
-    isCopiedBadgeVisible = true
-    copiedTask?.cancel()
-    copiedTask = Task { @MainActor [weak self] in
-      try? await Task.sleep(for: .milliseconds(1500))
-      guard !Task.isCancelled else { return }
-      self?.isCopiedBadgeVisible = false
+    showCoordinatesBadge(.copied, durationMs: 1500)
+  }
+
+  func pasteViewportCoordinates() {
+    guard let text = readClipboardText(), engine.pasteViewportCoordinates(from: text) else {
+      showCoordinatesBadge(.invalid, durationMs: 2000)
+      return
     }
+
+    cancelZoomAnimation()
+    state = engine.state
+    persistState()
+    showCoordinatesBadge(.pasted, durationMs: 1500)
   }
 
   func pasteJuliaConstant() {
-    let clipboardText: String?
-    #if os(iOS)
-      clipboardText = UIPasteboard.general.string
-    #else
-      clipboardText = NSPasteboard.general.string(forType: .string)
-    #endif
-
-    guard let text = clipboardText, engine.pasteJuliaConstant(from: text) else {
+    guard let text = readClipboardText(), engine.pasteJuliaConstant(from: text) else {
       showPasteBadge(.invalid, durationMs: 2000)
       return
     }
@@ -311,24 +319,29 @@ final class ExplorerViewModel {
     try? store.save(engine.state)
   }
 
+  private func readClipboardText() -> String? {
+    #if os(iOS)
+      UIPasteboard.general.string
+    #else
+      NSPasteboard.general.string(forType: .string)
+    #endif
+  }
+
   private func apply(_ result: ExplorerTransitionResult, persist: Bool = true) {
     state = engine.state
     livePaletteOffset = engine.state.palette.offset
-    if result.hitMaxZoomLimit {
-      showZoomLimitToast()
-    }
     if persist && result.didChangePersistedState {
       persistState()
     }
   }
 
-  private func showZoomLimitToast() {
-    isZoomLimitToastVisible = true
-    toastTask?.cancel()
-    toastTask = Task { @MainActor [weak self] in
-      try? await Task.sleep(for: .seconds(3))
+  private func showCoordinatesBadge(_ badge: CoordinatesBadgeState, durationMs: Int) {
+    coordinatesBadgeState = badge
+    coordinatesBadgeTask?.cancel()
+    coordinatesBadgeTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(durationMs))
       guard !Task.isCancelled else { return }
-      self?.isZoomLimitToastVisible = false
+      self?.coordinatesBadgeState = .hidden
     }
   }
 

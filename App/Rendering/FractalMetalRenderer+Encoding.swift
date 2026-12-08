@@ -3,22 +3,43 @@ import Metal
 import simd
 
 extension FractalMetalRenderer {
-  func updateEscapeFieldIfNeeded(
+  func makeTargetCacheKey(width: Int, height: Int, snapshot: RenderSnapshot? = nil) -> EscapeCacheKey {
+    let snap = snapshot ?? self.snapshot
+    return EscapeCacheKey(
+      fractal: snap.fractal,
+      centerRealBig: snap.viewport.centerRealBig,
+      centerImagBig: snap.viewport.centerImagBig,
+      log10Zoom: snap.viewport.log10Zoom,
+      maxIterations: snap.maxIterations,
+      juliaRealBig: snap.juliaRealBig,
+      juliaImagBig: snap.juliaImagBig,
+      width: width,
+      height: height
+    )
+  }
+
+  func encodeGeometryIfNeeded(
+    in commandBuffer: MTLCommandBuffer,
+    width: Int,
+    height: Int
+  ) -> (outcome: EscapePassOutcome, preview: PreviewTransform) {
+    if snapshot.viewport.isDeepZoom {
+      return encodeDeepGeometryIfReady(in: commandBuffer, width: width, height: height)
+    }
+
+    guard ensureEscapeTextures(width: width, height: height) else {
+      return (.skipped, .blank)
+    }
+    let outcome = updateShallowEscapeFieldIfNeeded(in: commandBuffer, width: width, height: height)
+    return (outcome, .direct)
+  }
+
+  private func updateShallowEscapeFieldIfNeeded(
     in commandBuffer: MTLCommandBuffer,
     width: Int,
     height: Int
   ) -> EscapePassOutcome {
-    let targetKey = EscapeCacheKey(
-      fractal: snapshot.fractal,
-      centerReal: snapshot.viewport.centerReal,
-      centerImag: snapshot.viewport.centerImag,
-      zoom: snapshot.viewport.zoom,
-      maxIterations: snapshot.maxIterations,
-      juliaReal: snapshot.juliaReal,
-      juliaImag: snapshot.juliaImag,
-      width: width,
-      height: height
-    )
+    let targetKey = makeTargetCacheKey(width: width, height: height)
     let scale = FractalMath.unitsPerPoint(
       viewportSize: Size2D(width: Double(width), height: Double(height)),
       zoom: snapshot.viewport.zoom
@@ -77,8 +98,8 @@ extension FractalMetalRenderer {
 
     activeTextureIndex = destinationIndex
     var updatedKey = targetKey
-    updatedKey.centerReal = plan.alignedCenterReal
-    updatedKey.centerImag = plan.alignedCenterImag
+    updatedKey.centerRealBig = BigFloat(plan.alignedCenterReal, precisionBits: BigFloat.defaultPrecisionBits)
+    updatedKey.centerImagBig = BigFloat(plan.alignedCenterImag, precisionBits: BigFloat.defaultPrecisionBits)
     cachedEscapeKey = updatedKey
   }
 
@@ -165,10 +186,16 @@ extension FractalMetalRenderer {
   func encodeColorPass(
     into commandBuffer: MTLCommandBuffer,
     renderPass: MTLRenderPassDescriptor,
-    escapeTexture: MTLTexture
+    escapeTexture: MTLTexture,
+    drawableSize: CGSize,
+    preview: PreviewTransform
   ) {
     guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass) else { return }
-    var uniforms = makeColorUniforms()
+    var uniforms = makeColorUniforms(
+      drawableWidth: Float(drawableSize.width),
+      drawableHeight: Float(drawableSize.height),
+      preview: preview
+    )
     encoder.setRenderPipelineState(colorPipelineState)
     encoder.setFragmentTexture(escapeTexture, index: 0)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<ColorShaderUniforms>.stride, index: 0)
@@ -184,8 +211,8 @@ extension FractalMetalRenderer {
     let centerRe = params.centerReal.float32Pair
     let centerIm = params.centerImag.float32Pair
     let scalePair = DoubleFloat(params.scale).float32Pair
-    let juliaRe = DoubleFloat(snapshot.juliaReal).float32Pair
-    let juliaIm = DoubleFloat(snapshot.juliaImag).float32Pair
+    let juliaRe = snapshot.juliaRealBig.doubleFloatValue.float32Pair
+    let juliaIm = snapshot.juliaImagBig.doubleFloatValue.float32Pair
 
     return EscapeShaderUniforms(
       centerRealHi: centerRe.hi,
@@ -205,14 +232,26 @@ extension FractalMetalRenderer {
     )
   }
 
-  private func makeColorUniforms() -> ColorShaderUniforms {
+  private func makeColorUniforms(
+    drawableWidth: Float,
+    drawableHeight: Float,
+    preview: PreviewTransform
+  ) -> ColorShaderUniforms {
     let palette = snapshot.palette.activePalette
     let interior = snapshot.palette.resolvedInteriorColor
     return ColorShaderUniforms(
       paletteOffset: Float(snapshot.palette.offset),
       paletteDensity: Float(snapshot.palette.density),
       isSmoothColoring: snapshot.palette.coloringMode == .smooth ? 1 : 0,
+      hasPreviewTransform: preview.mode,
+      previewScale: preview.scale,
+      previewOffsetX: preview.offsetX,
+      previewOffsetY: preview.offsetY,
+      drawableWidth: drawableWidth,
+      drawableHeight: drawableHeight,
       padding0: 0,
+      padding1: 0,
+      padding2: 0,
       stop0: Self.simdColor(palette.stop0),
       stop1: Self.simdColor(palette.stop1),
       stop2: Self.simdColor(palette.stop2),

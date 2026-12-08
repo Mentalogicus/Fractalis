@@ -44,13 +44,16 @@ public struct RGBColor: Hashable, Sendable {
 
 public enum FractalMath {
   public static let minZoom: Double = 0.25
-  public static let maxZoom: Double = 1e12
+  public static let minLog10Zoom: Double = Foundation.log10(0.25)
+  public static let deepZoomThresholdLog10: Double = 11.0
+  public static let scaledPerturbationThresholdLog10: Double = 30.0
   public static let defaultComplexSpan: Double = 3.0
   public static let escapeRadiusSquared: Double = 16.0
   public static let maxHistoryEntries: Int = 20
   public static let coordinateRange: ClosedRange<Double> = -4.0...4.0
   public static let juliaParameterRange: ClosedRange<Double> = -2.0...2.0
-  public static let manualIterationsRange: ClosedRange<Int> = 50...5000
+  public static let maxAutoIterations: Int = 500_000
+  public static let manualIterationsRange: ClosedRange<Int> = 50...1_000_000
   public static let manualIterationsStep: Int = 10
 
   /// Interior deep-space black (`#06040D`)
@@ -65,14 +68,35 @@ public enum FractalMath {
     (1.00, RGBColor(r: 11.0 / 255.0, g: 9.0 / 255.0, b: 21.0 / 255.0)),  // #0B0915 wrap
   ]
 
+  public static func clampLog10Zoom(_ log10Zoom: Double) -> Double {
+    guard log10Zoom.isFinite else { return 0.0 }
+    return max(minLog10Zoom, log10Zoom)
+  }
+
   public static func clampZoom(_ zoom: Double) -> Double {
-    guard zoom.isFinite else { return 1.0 }
-    return min(maxZoom, max(minZoom, zoom))
+    guard zoom.isFinite, zoom > 0 else { return 1.0 }
+    return max(minZoom, zoom)
   }
 
   public static func clampManualIterations(_ value: Int) -> Int {
-    let clamped = min(manualIterationsRange.upperBound, max(manualIterationsRange.lowerBound, value))
-    return clamped
+    min(manualIterationsRange.upperBound, max(manualIterationsRange.lowerBound, value))
+  }
+
+  /// Snaps manual iteration values cleanly across the logarithmic range `50 ... 1,000,000`.
+  public static func snapManualIterations(_ value: Int) -> Int {
+    let clamped = clampManualIterations(value)
+    let step: Int
+    if clamped < 1_000 {
+      step = 10
+    } else if clamped < 10_000 {
+      step = 50
+    } else if clamped < 100_000 {
+      step = 500
+    } else {
+      step = 5_000
+    }
+    let snapped = ((clamped + step / 2) / step) * step
+    return clampManualIterations(snapped)
   }
 
   public static func clampJuliaParameter(_ value: Double) -> Double {
@@ -80,18 +104,46 @@ public enum FractalMath {
     return min(juliaParameterRange.upperBound, max(juliaParameterRange.lowerBound, value))
   }
 
-  /// Auto iterations formula: `clamp(round(200 + 180 * log10(max(zoom, 1.0))), 200, 5000)`.
-  public static func computeAutoIterations(zoom: Double) -> Int {
-    let safeZoom = max(zoom.isFinite ? zoom : 1.0, 1.0)
-    let raw = Int((200.0 + 180.0 * log10(safeZoom)).rounded())
-    return min(5000, max(200, raw))
+  /// Auto iterations formula: `clamp(round(200 + 180 * max(log10Zoom, 0)), 200, 500_000)`.
+  public static func computeAutoIterations(log10Zoom: Double) -> Int {
+    let safeLog10 = log10Zoom.isFinite ? max(log10Zoom, 0.0) : 0.0
+    let raw = 200.0 + 180.0 * safeLog10
+    if raw >= Double(maxAutoIterations) {
+      return maxAutoIterations
+    }
+    return min(maxAutoIterations, max(200, Int(raw.rounded())))
   }
 
-  /// Complex-plane units per point/pixel, preserving 1:1 aspect ratio so the shortest axis
-  /// spans `3.0` units at `zoom == 1.0`.
+  public static func computeAutoIterations(zoom: Double) -> Int {
+    guard zoom.isFinite, zoom > 1.0 else { return 200 }
+    return computeAutoIterations(log10Zoom: log10(zoom))
+  }
+
+  /// Complex-plane units per point/pixel for shallow zooms (`< 1e308`).
   public static func unitsPerPoint(viewportSize: Size2D, zoom: Double) -> Double {
     let minAxis = max(min(viewportSize.width, viewportSize.height), 1.0)
     return defaultComplexSpan / (clampZoom(zoom) * minAxis)
+  }
+
+  /// Extended-exponent complex-plane units per point/pixel that never underflows at arbitrary depth.
+  public static func unitsPerPointFloatExp(viewportSize: Size2D, log10Zoom: Double) -> FloatExp {
+    let minAxis = max(min(viewportSize.width, viewportSize.height), 1.0)
+    let base = FloatExp(defaultComplexSpan / minAxis)
+    return base * FloatExp.powerOfTen(-clampLog10Zoom(log10Zoom))
+  }
+
+  /// Arbitrary-precision complex-plane units per point/pixel.
+  public static func unitsPerPointBigFloat(
+    viewportSize: Size2D,
+    log10Zoom: Double,
+    precisionBits: Int
+  ) -> BigFloat {
+    let minAxis = max(min(viewportSize.width, viewportSize.height), 1.0)
+    let clamped = clampLog10Zoom(log10Zoom)
+    let workBits = precisionBits + 64
+    let base = BigFloat(defaultComplexSpan / minAxis, precisionBits: workBits)
+    let powScale = BigFloat.powerOfTen(log10: -clamped, precisionBits: workBits)
+    return base.multiplied(by: powScale, precisionBits: precisionBits)
   }
 
   public static func screenToComplex(
@@ -111,10 +163,19 @@ public enum FractalMath {
     deltaY: Double,
     viewportSize: Size2D
   ) -> ViewportState {
-    let scale = unitsPerPoint(viewportSize: viewportSize, zoom: viewport.zoom)
-    let nextReal = viewport.centerReal.adding(-deltaX * scale).clamped(to: coordinateRange)
-    let nextImag = viewport.centerImag.adding(deltaY * scale).clamped(to: coordinateRange)
-    return ViewportState(centerReal: nextReal, centerImag: nextImag, zoom: viewport.zoom)
+    let precision = BigFloat.requiredPrecisionBits(forLog10Zoom: viewport.log10Zoom)
+    let scale = unitsPerPointBigFloat(
+      viewportSize: viewportSize,
+      log10Zoom: viewport.log10Zoom,
+      precisionBits: precision
+    )
+    let shiftRe = scale.multiplied(by: BigFloat(-deltaX, precisionBits: precision), precisionBits: precision)
+    let shiftIm = scale.multiplied(by: BigFloat(deltaY, precisionBits: precision), precisionBits: precision)
+    let nextReal = viewport.centerRealBig.adding(shiftRe, precisionBits: precision)
+      .clamped(to: coordinateRange, precisionBits: precision)
+    let nextImag = viewport.centerImagBig.adding(shiftIm, precisionBits: precision)
+      .clamped(to: coordinateRange, precisionBits: precision)
+    return ViewportState(centerRealBig: nextReal, centerImagBig: nextImag, log10Zoom: viewport.log10Zoom)
   }
 
   public static func zoomedViewport(
@@ -127,130 +188,35 @@ public enum FractalMath {
       return (viewport, false)
     }
 
-    let requestedZoom = viewport.zoom * factor
-    let hitMaxLimit = requestedZoom > maxZoom || (viewport.zoom >= maxZoom && factor > 1.0)
-    let targetZoom = clampZoom(requestedZoom)
-
-    if abs(targetZoom - viewport.zoom) < 1e-12 {
-      return (viewport, hitMaxLimit)
+    let targetLog10 = clampLog10Zoom(viewport.log10Zoom + log10(factor))
+    if abs(targetLog10 - viewport.log10Zoom) < 1e-12 {
+      return (viewport, false)
     }
 
-    let before = screenToComplex(point: anchor, viewportSize: viewportSize, viewport: viewport)
-    let intermediate = ViewportState(
-      centerReal: viewport.centerReal,
-      centerImag: viewport.centerImag,
-      zoom: targetZoom
+    let precision = BigFloat.requiredPrecisionBits(forLog10Zoom: max(viewport.log10Zoom, targetLog10))
+    let scaleBefore = unitsPerPointBigFloat(
+      viewportSize: viewportSize,
+      log10Zoom: viewport.log10Zoom,
+      precisionBits: precision
     )
-    let after = screenToComplex(point: anchor, viewportSize: viewportSize, viewport: intermediate)
+    let scaleAfter = unitsPerPointBigFloat(
+      viewportSize: viewportSize,
+      log10Zoom: targetLog10,
+      precisionBits: precision
+    )
+    let scaleDiff = scaleBefore.subtracting(scaleAfter, precisionBits: precision)
+    let dx = BigFloat(anchor.x - viewportSize.width * 0.5, precisionBits: precision)
+    let dy = BigFloat(-(anchor.y - viewportSize.height * 0.5), precisionBits: precision)
 
-    let nextReal = viewport.centerReal.adding(before.real - after.real).clamped(to: coordinateRange)
-    let nextImag = viewport.centerImag.adding(before.imag - after.imag).clamped(to: coordinateRange)
-    let updated = ViewportState(centerReal: nextReal, centerImag: nextImag, zoom: targetZoom)
-    return (updated, hitMaxLimit)
-  }
+    let nextReal = viewport.centerRealBig
+      .adding(dx.multiplied(by: scaleDiff, precisionBits: precision), precisionBits: precision)
+      .clamped(to: coordinateRange, precisionBits: precision)
+    let nextImag = viewport.centerImagBig
+      .adding(dy.multiplied(by: scaleDiff, precisionBits: precision), precisionBits: precision)
+      .clamped(to: coordinateRange, precisionBits: precision)
 
-  /// Formats zoom as `1.0×` / `4,280×` below `100,000×`, and scientific notation (`1.4e9×`) from `100,000×` upward.
-  public static func formatZoom(_ zoom: Double) -> String {
-    let clamped = clampZoom(zoom)
-    if clamped >= 100_000.0 {
-      let exponent = Int(floor(log10(clamped)))
-      let mantissa = clamped / pow(10.0, Double(exponent))
-      return String(format: "%.1fe%d×", locale: Locale(identifier: "en_US_POSIX"), mantissa, exponent)
-    }
-    if clamped < 100.0 {
-      return String(format: "%.1f×", locale: Locale(identifier: "en_US_POSIX"), clamped)
-    }
-    let rounded = Int(clamped.rounded())
-    let formatter = NumberFormatter()
-    formatter.numberStyle = .decimal
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.usesGroupingSeparator = true
-    formatter.groupingSeparator = ","
-    let formatted = formatter.string(from: NSNumber(value: rounded)) ?? "\(rounded)"
-    return "\(formatted)×"
-  }
-
-  /// Formats a complex-plane coordinate up to 12 decimal places, scaling precision with zoom.
-  public static func formatCoordinate(_ value: Double, zoom: Double = 1.0) -> String {
-    let digits = min(12, max(4, Int(ceil(log10(max(zoom, 1.0)))) + 3))
-    let sign = value < 0 ? "-" : "+"
-    let magnitude = String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), abs(value))
-    return "\(sign)\(magnitude)"
-  }
-
-  /// Formats a Julia constant component: 3 decimals for slider/preset values, up to 6 decimals when higher precision.
-  public static func formatJuliaParameter(_ value: Double) -> String {
-    let sign = value < 0 ? "-" : "+"
-    let absVal = abs(value)
-    let rounded3 = (absVal * 1000.0).rounded() / 1000.0
-    if abs(absVal - rounded3) < 1e-6 {
-      return String(format: "%@%.3f", locale: Locale(identifier: "en_US_POSIX"), sign, absVal)
-    }
-    var raw = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), absVal)
-    while raw.hasSuffix("0") {
-      raw.removeLast()
-    }
-    if raw.hasSuffix(".") {
-      raw.append("000")
-    }
-    return "\(sign)\(raw)"
-  }
-
-  public static func formatClipboardString(viewport: ViewportState) -> String {
-    let re = formatCoordinate(viewport.centerReal.doubleValue, zoom: viewport.zoom)
-    let im = formatCoordinate(viewport.centerImag.doubleValue, zoom: viewport.zoom)
-    let zoom = formatZoom(viewport.zoom)
-    return "Re: \(re), Im: \(im), Zoom: \(zoom)"
-  }
-
-  /// Parses Fractalis copied format (`Re: -0.7436, Im: +0.1318, Zoom: 4,280×`),
-  /// complex notation (`-0.745 + 0.186i`), or plain pairs (`-0.745, 0.186`).
-  /// Clamps parsed values to `[-2.0, +2.0]`.
-  public static func parseCoordinates(_ text: String) -> ComplexPoint? {
-    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return nil }
-
-    // 1. Fractalis labelled format: Re: <val>, Im: <val>
-    if let labelled = parseLabelledCoordinates(trimmed) {
-      return ComplexPoint(
-        real: clampJuliaParameter(labelled.real),
-        imag: clampJuliaParameter(labelled.imag)
-      )
-    }
-
-    // 2. Complex notation: -0.745 + 0.186i or -0.745-0.186i
-    let complexRegex = /^([+-]?\d+(?:\.\d+)?)\s*([+-])\s*(\d+(?:\.\d+)?)\s*[iI]$/
-    if let match = trimmed.firstMatch(of: complexRegex) {
-      let realPart = Double(match.output.1)
-      let imagPart = Double("\(match.output.2)\(match.output.3)")
-      if let re = realPart, let im = imagPart {
-        return ComplexPoint(real: clampJuliaParameter(re), imag: clampJuliaParameter(im))
-      }
-    }
-
-    // 3. Plain pair separated by comma or whitespace
-    let pairRegex = /^([+-]?\d+(?:\.\d+)?)\s*[,\s]\s*([+-]?\d+(?:\.\d+)?)[iI]?$/
-    if let match = trimmed.firstMatch(of: pairRegex) {
-      if let re = Double(match.output.1), let im = Double(match.output.2) {
-        return ComplexPoint(real: clampJuliaParameter(re), imag: clampJuliaParameter(im))
-      }
-    }
-
-    return nil
-  }
-
-  private static func parseLabelledCoordinates(_ text: String) -> ComplexPoint? {
-    let reRegex = /(?i)Re\s*[:=]\s*([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/
-    let imRegex = /(?i)Im\s*[:=]\s*([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/
-    guard
-      let reMatch = text.firstMatch(of: reRegex),
-      let imMatch = text.firstMatch(of: imRegex),
-      let re = Double(reMatch.output.1),
-      let im = Double(imMatch.output.1)
-    else {
-      return nil
-    }
-    return ComplexPoint(real: re, imag: im)
+    let updated = ViewportState(centerRealBig: nextReal, centerImagBig: nextImag, log10Zoom: targetLog10)
+    return (updated, false)
   }
 
   /// Reference smooth escape-time evaluator returning `nil` for interior points or smooth `nu` for escaped points.

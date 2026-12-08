@@ -71,6 +71,9 @@ import SwiftUI
         metalRenderer.onSharpeningChanged = { [weak viewModel] sharpening in
           viewModel?.setSharpening(sharpening)
         }
+        metalRenderer.onDeepProgressChanged = { [weak viewModel] progress in
+          viewModel?.setDeepRenderProgress(progress)
+        }
         metalRenderer.onViewportSizeChanged = { [weak viewModel] size in
           viewModel?.updateViewportSize(size)
         }
@@ -308,6 +311,9 @@ import SwiftUI
 
         metalRenderer.onSharpeningChanged = { [weak viewModel] sharpening in
           viewModel?.setSharpening(sharpening)
+        }
+        metalRenderer.onDeepProgressChanged = { [weak viewModel] progress in
+          viewModel?.setDeepRenderProgress(progress)
         }
         metalRenderer.onViewportSizeChanged = { [weak viewModel] size in
           viewModel?.updateViewportSize(size)

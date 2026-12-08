@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fractalis — Deep Zoom Engine Prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    body {
+      min-height: 100vh;
+      background: var(--color-background);
+      color: var(--color-text-primary);
+    }
+
+    .page {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .page-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--spacing-md);
+      padding-bottom: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .header-copy {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .eyebrow {
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+
+    .subtitle {
+      color: var(--color-text-secondary);
+      max-width: 720px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      flex-wrap: wrap;
+    }
+
+    .back-link {
+      color: var(--color-primary);
+      text-decoration: none;
+      font-weight: 500;
+      padding: var(--spacing-xs) var(--spacing-sm);
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    .state-switcher {
+      display: inline-flex;
+      gap: var(--spacing-xs);
+      padding: var(--spacing-xs);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      flex-wrap: wrap;
+    }
+
+    .state-btn {
+      padding: var(--spacing-xs) var(--spacing-md);
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+
+    .state-btn[aria-pressed="true"] {
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      border-color: color-mix(in srgb, var(--color-primary) 28%, transparent);
+    }
+
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: 393px minmax(0, 1fr);
+      gap: var(--spacing-lg);
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .showcase-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .frame-block {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+    }
+
+    .phone-frame {
+      position: relative;
+      width: 393px;
+      height: 760px;
+      max-width: 100%;
+      border-radius: 36px;
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      background: #06040D;
+      box-shadow: 0 18px 44px var(--surface-shadow-strong);
+      user-select: none;
+    }
+
+    .fractal-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 200ms ease;
+    }
+
+    .fractal-canvas.is-previewing {
+      transform: scale(1.12);
+      filter: blur(0.6px);
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      z-index: 5;
+    }
+
+    .glass-pill {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      background: color-mix(in srgb, #1A142D 68%, transparent);
+      border: 1px solid color-mix(in srgb, #FFFFFF 16%, transparent);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+      color: #F3EFFA;
+    }
+
+    .segmented-pill {
+      padding: 4px;
+      gap: 2px;
+    }
+
+    .seg-tab {
+      border: 0;
+      background: transparent;
+      color: #CFC6E5;
+      padding: 7px 15px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .seg-tab[aria-selected="true"] {
+      background: color-mix(in srgb, #0B0915 72%, transparent);
+      color: #FFFFFF;
+    }
+
+    .toolbar-actions {
+      padding: 4px 6px;
+      gap: 2px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: #B794F6;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .bottom-bar {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-md);
+      z-index: 6;
+    }
+
+    .zoom-pill {
+      padding: 8px 14px;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--color-primary);
+      animation: fractalis-pulse 1.2s ease-in-out infinite;
+    }
+
+    .progress-pct {
+      color: #B794F6;
+      font-weight: 600;
+    }
+
+    .palette-fab {
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, #FFFFFF 18%, transparent);
+      background: color-mix(in srgb, #1A142D 72%, transparent);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      color: #F3EFFA;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+    }
+
+    /* Controls Sheet / Inspector Card */
+    .controls-card {
+      border-radius: 24px;
+      background: var(--color-background);
+      border: 1px solid var(--color-border);
+      padding: var(--spacing-md);
+      box-shadow: 0 12px 32px var(--surface-shadow);
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .section-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--spacing-xs);
+      color: var(--color-text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 26px;
+    }
+
+    .head-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+    }
+
+    .quiet-icon-btn {
+      border: 0;
+      background: transparent;
+      color: var(--color-primary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+    }
+
+    .quiet-icon-btn:hover {
+      background: var(--surface-subtle-hover);
+    }
+
+    .status-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      display: none;
+    }
+
+    .status-badge.is-success {
+      display: inline-block;
+      background: var(--color-success);
+      color: var(--color-on-success);
+    }
+
+    .status-badge.is-error {
+      display: inline-block;
+      background: var(--color-error);
+      color: var(--color-on-error);
+    }
+
+    .grouped-box {
+      border-radius: var(--radius-lg);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      overflow: hidden;
+    }
+
+    .grouped-row {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .grouped-row:last-child {
+      border-bottom: 0;
+    }
+
+    .row-inline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+    }
+
+    .coord-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--color-text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .digit-pill {
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+
+    .note-box {
+      padding: var(--spacing-md);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div class="header-copy">
+        <span class="text-caption eyebrow">Feature 4 Prototype</span>
+        <h1 class="text-title">Deep Zoom Engine</h1>
+        <p class="text-body subtitle">
+          Prototype for <code>deep-zoom-engine.md</code>. Switch between zoom depths and rendering states below to inspect <code>ZoomReadout</code> progress feedback, the logarithmic <code>IterationsSlider</code> (50 &ndash; 1,000,000), and single-line deep coordinates with full-precision Copy &amp; Paste-to-jump.
+        </p>
+      </div>
+      <div class="header-actions">
+        <a class="back-link text-caption" href="index.html">&larr; Back to Prototype Index</a>
+      </div>
+    </header>
+
+    <div class="state-switcher" role="group" aria-label="Deep zoom depth state">
+      <button type="button" class="state-btn text-caption" data-preset="deep120" aria-pressed="true">1.4e120&times; (Idle)</button>
+      <button type="button" class="state-btn text-caption" data-preset="computing" aria-pressed="false">1.4e120&times; (Computing 45%)</button>
+      <button type="button" class="state-btn text-caption" data-preset="deep1000" aria-pressed="false">3.7e1000&times; (Extreme)</button>
+    </div>
+
+    <section class="showcase-grid">
+      <!-- iPhone ExplorerScreen at Extreme Zoom -->
+      <div class="frame-block">
+        <h2 class="text-heading">ExplorerScreen &mdash; Deep Zoom</h2>
+        <div class="phone-frame">
+          <canvas id="deepCanvas" class="fractal-canvas" width="393" height="760"></canvas>
+
+          <div class="top-bar">
+            <div class="glass-pill segmented-pill">
+              <button class="seg-tab" aria-selected="true">Mandelbrot</button>
+              <button class="seg-tab" aria-selected="false">Julia</button>
+            </div>
+            <div class="glass-pill toolbar-actions">
+              <button class="icon-btn" aria-label="Step Back">&#x21A9;</button>
+              <button class="icon-btn" aria-label="Reset View">&#x21BA;</button>
+              <button class="icon-btn" aria-label="Toggle Controls">&#x2630;</button>
+            </div>
+          </div>
+
+          <div class="bottom-bar">
+            <div class="glass-pill zoom-pill" id="zoomReadout">
+              <span class="pulse-dot" id="pulseDot" style="display:none"></span>
+              <span id="zoomLabel">1.4e120&times;</span>
+              <span class="progress-pct" id="progressPct" style="display:none">45%</span>
+            </div>
+
+            <div class="palette-fab" aria-label="Colour Palettes">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 12 3Z"/>
+                <circle cx="7.5" cy="10.5" r="1.1" fill="currentColor"/>
+                <circle cx="10.5" cy="7.5" r="1.1" fill="currentColor"/>
+                <circle cx="15" cy="8.5" r="1.1" fill="currentColor"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ControlsPanel Updates -->
+      <div class="frame-block" style="gap: var(--spacing-md);">
+        <h2 class="text-heading">ControlsPanel &mdash; Deep Zoom Controls</h2>
+
+        <div class="controls-card">
+          <!-- IterationsControl -->
+          <div class="section-group">
+            <div class="section-head">
+              <span>Max iterations</span>
+            </div>
+            <div class="grouped-box">
+              <div class="grouped-row">
+                <div class="row-inline">
+                  <span class="text-body">Auto (scales with zoom)</span>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <span class="text-numeric" id="autoIterVal" style="color:var(--color-text-secondary)">21,800</span>
+                    <label class="fractalis-switch">
+                      <input type="checkbox" id="autoToggle" checked>
+                      <span class="fractalis-switch-track"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <div class="grouped-row">
+                <div class="row-inline">
+                  <span class="text-body" id="manualLabel" style="color:var(--color-text-secondary)">Manual limit (log scale)</span>
+                  <span class="text-numeric" id="manualIterVal" style="color:var(--color-text-secondary)">25,000</span>
+                </div>
+                <input type="range" class="fractalis-slider" id="manualSlider" min="1.69897" max="6" step="0.01" value="4.39794" disabled>
+              </div>
+            </div>
+          </div>
+
+          <!-- CoordinatesCard -->
+          <div class="section-group">
+            <div class="section-head">
+              <span>Coordinates</span>
+              <div class="head-actions">
+                <span class="status-badge" id="coordBadge"></span>
+                <button type="button" class="quiet-icon-btn" id="pasteBtn" title="Paste coordinates to jump">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+                  </svg>
+                </button>
+                <button type="button" class="quiet-icon-btn" id="copyBtn" title="Copy full arbitrary-precision coordinates">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="grouped-box">
+              <div class="grouped-row">
+                <div class="row-inline">
+                  <span class="text-body">Re</span>
+                  <span class="coord-val" id="reVal">-0.74364388703715&hellip; <span class="digit-pill">(124d)</span></span>
+                </div>
+              </div>
+              <div class="grouped-row">
+                <div class="row-inline">
+                  <span class="text-body">Im</span>
+                  <span class="coord-val" id="imVal">+0.13182590420531&hellip; <span class="digit-pill">(124d)</span></span>
+                </div>
+              </div>
+              <div class="grouped-row">
+                <div class="row-inline">
+                  <span class="text-body">Zoom</span>
+                  <span class="coord-val" id="cardZoomVal">1.4e120&times;</span>
+                </div>
+              </div>
+              <div class="grouped-row">
+                <button type="button" class="PrimaryButton" style="width:100%;border-radius:999px;">
+                  <span>&#x2728;</span>
+                  <span>Explore Julia here</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="note-box">
+          <span class="text-caption eyebrow">Architecture highlights</span>
+          <p class="text-caption subtitle">
+            &bull; Seamless handoff at <code>1e11&times;</code> from GPU double-float to CPU <code>BigFloat</code> reference orbit + GPU perturbation with Zhuoran rebasing.<br>
+            &bull; Exponent-scaled <code>FloatExp</code> GPU perturbation past <code>1e30&times;</code> prevents float32 underflow into <code>1e1000&times;</code> and beyond.<br>
+            &bull; Live GPU-scaled preview keeps pinch &amp; pan responsive while background orbits compute; all 8 colour palettes &amp; 120fps colour cycling run directly on the cached escape field.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById("deepCanvas");
+      const ctx = canvas.getContext("2d");
+
+      // Draw a vivid stylized Seahorse-Valley deep spiral preview
+      function drawSpiralPreview() {
+        const w = canvas.width, h = canvas.height;
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+        const cx = -0.743643887, cy = 0.131825904;
+        const scale = 0.00018 / w;
+        const stops = [[11,9,21],[61,30,122],[139,92,246],[56,189,248],[245,233,255]];
+
+        for (let py = 0; py < h; py++) {
+          const ci = cy + (h * 0.5 - py) * scale;
+          for (let px = 0; px < w; px++) {
+            const cr = cx + (px - w * 0.5) * scale;
+            let zr = 0, zi = 0, zr2 = 0, zi2 = 0, n = 0;
+            const maxN = 420;
+            while (n < maxN && zr2 + zi2 <= 16) {
+              zi = 2 * zr * zi + ci;
+              zr = zr2 - zi2 + cr;
+              zr2 = zr * zr;
+              zi2 = zi * zi;
+              n++;
+            }
+            const p = (py * w + px) * 4;
+            if (n >= maxN) {
+              data[p] = 0; data[p+1] = 0; data[p+2] = 0; data[p+3] = 255;
+            } else {
+              const nu = n + 1 - Math.log2(Math.max(Math.log2(Math.sqrt(zr2 + zi2)), 1e-6));
+              const t = (nu * 0.032) % 1;
+              let a, b, u;
+              if (t < 0.24) { a = stops[0]; b = stops[1]; u = t / 0.24; }
+              else if (t < 0.50) { a = stops[1]; b = stops[2]; u = (t - 0.24) / 0.26; }
+              else if (t < 0.74) { a = stops[2]; b = stops[3]; u = (t - 0.50) / 0.24; }
+              else if (t < 0.90) { a = stops[3]; b = stops[4]; u = (t - 0.74) / 0.16; }
+              else { a = stops[4]; b = stops[0]; u = (t - 0.90) / 0.10; }
+              const mu = (1 - Math.cos(u * Math.PI)) * 0.5;
+              data[p] = a[0] + (b[0] - a[0]) * mu;
+              data[p+1] = a[1] + (b[1] - a[1]) * mu;
+              data[p+2] = a[2] + (b[2] - a[2]) * mu;
+              data[p+3] = 255;
+            }
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+
+      const PRESETS = {
+        deep120: {
+          zoom: "1.4e120\u00d7",
+          autoIter: "21,800",
+          re: '-0.74364388703715\u2026 <span class="digit-pill">(124d)</span>',
+          im: '+0.13182590420531\u2026 <span class="digit-pill">(124d)</span>',
+          computing: false
+        },
+        computing: {
+          zoom: "1.4e120\u00d7",
+          autoIter: "21,800",
+          re: '-0.74364388703715\u2026 <span class="digit-pill">(124d)</span>',
+          im: '+0.13182590420531\u2026 <span class="digit-pill">(124d)</span>',
+          computing: true
+        },
+        deep1000: {
+          zoom: "3.7e1000\u00d7",
+          autoIter: "180,200",
+          re: '-1.74995768370609\u2026 <span class="digit-pill">(1004d)</span>',
+          im: '+0.00000000000000\u2026 <span class="digit-pill">(1004d)</span>',
+          computing: false
+        }
+      };
+
+      function applyPreset(key) {
+        const p = PRESETS[key];
+        document.getElementById("zoomLabel").textContent = p.zoom;
+        document.getElementById("cardZoomVal").textContent = p.zoom;
+        document.getElementById("autoIterVal").textContent = p.autoIter;
+        document.getElementById("reVal").innerHTML = p.re;
+        document.getElementById("imVal").innerHTML = p.im;
+        document.getElementById("pulseDot").style.display = p.computing ? "inline-block" : "none";
+        document.getElementById("progressPct").style.display = p.computing ? "inline" : "none";
+        canvas.classList.toggle("is-previewing", p.computing);
+        document.querySelectorAll("[data-preset]").forEach(btn => {
+          btn.setAttribute("aria-pressed", btn.dataset.preset === key ? "true" : "false");
+        });
+      }
+
+      document.querySelectorAll("[data-preset]").forEach(btn => {
+        btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+      });
+
+      const autoToggle = document.getElementById("autoToggle");
+      const manualSlider = document.getElementById("manualSlider");
+      const manualIterVal = document.getElementById("manualIterVal");
+
+      function snapIterations(raw) {
+        if (raw < 1000) return Math.max(50, Math.round(raw / 10) * 10);
+        if (raw < 10000) return Math.round(raw / 50) * 50;
+        if (raw < 100000) return Math.round(raw / 500) * 500;
+        return Math.min(1000000, Math.round(raw / 5000) * 5000);
+      }
+
+      function syncManualSlider() {
+        manualSlider.disabled = autoToggle.checked;
+        const pct = ((Number(manualSlider.value) - Number(manualSlider.min)) / (Number(manualSlider.max) - Number(manualSlider.min))) * 100;
+        manualSlider.style.setProperty("--slider-pct", `${pct}%`);
+        const val = snapIterations(Math.pow(10, Number(manualSlider.value)));
+        manualIterVal.textContent = val.toLocaleString("en-US");
+      }
+
+      autoToggle.addEventListener("change", syncManualSlider);
+      manualSlider.addEventListener("input", syncManualSlider);
+
+      const badge = document.getElementById("coordBadge");
+      let badgeTimer = null;
+      function showBadge(text, isError) {
+        badge.textContent = text;
+        badge.className = "status-badge " + (isError ? "is-error" : "is-success");
+        clearTimeout(badgeTimer);
+        badgeTimer = setTimeout(() => { badge.className = "status-badge"; }, 1600);
+      }
+
+      document.getElementById("copyBtn").addEventListener("click", () => showBadge("Copied", false));
+      document.getElementById("pasteBtn").addEventListener("click", () => {
+        applyPreset("deep1000");
+        showBadge("Pasted", false);
+      });
+
+      drawSpiralPreview();
+      syncManualSlider();
+      applyPreset("deep120");
+    })();
+  </script>
+</body>
+</html>
