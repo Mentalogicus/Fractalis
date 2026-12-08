@@ -51,7 +51,7 @@ Removes the standard 64-bit `double` zoom ceiling (around $10^{12}\times$) for b
 
 ### Mandelbrot to Julia mode
 
-Lets the user pick or drag a point near the border of the Mandelbrot set and immediately see the corresponding Julia set drawn for that coordinate. Specification: not yet specified.
+Lets the user pick or drag a point near the border of the Mandelbrot set and immediately see the corresponding Julia set drawn for that coordinate. Specification: `specifications/mandelbrot-to-julia-mode.md`.
 
 ### Chaos game (Markov-chain) fractals
 

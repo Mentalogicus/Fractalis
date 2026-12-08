@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fractalis — Feature 5: Mandelbrot to Julia Mode Prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    body {
+      min-height: 100vh;
+      background: var(--color-background);
+      color: var(--color-text-primary);
+    }
+
+    .page {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: var(--spacing-md);
+      padding-bottom: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .eyebrow {
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+
+    .subtitle {
+      color: var(--color-text-secondary);
+      max-width: 720px;
+      margin-top: 4px;
+    }
+
+    .back-link {
+      color: var(--color-primary);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .back-link:hover { text-decoration: underline; }
+
+    .layout-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) 390px;
+      gap: var(--spacing-lg);
+      align-items: start;
+    }
+
+    @media (max-width: 1080px) {
+      .layout-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .device-col {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+    }
+
+    .device-caption {
+      color: var(--color-text-secondary);
+    }
+
+    /* Device shells */
+    .shell {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      background: #06040D;
+      box-shadow: 0 18px 44px var(--surface-shadow-strong);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .shell--wide {
+      height: 540px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .shell--iphone {
+      width: 390px;
+      max-width: 100%;
+      height: 760px;
+      border-radius: 40px;
+      border: 2px solid var(--color-border);
+      margin: 0 auto;
+    }
+
+    .pane {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .pane--right {
+      border-left: 1px solid var(--color-border);
+    }
+
+    canvas.fractal-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    canvas.julia-click {
+      cursor: pointer;
+    }
+
+    /* Top floating glass toolbar */
+    .top-bar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .glass-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      color: var(--color-text-primary);
+    }
+
+    .segmented {
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--color-text-secondary);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: color-mix(in srgb, var(--color-primary) 26%, transparent);
+      color: var(--color-text-primary);
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+      background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      color: var(--color-text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
+    }
+
+    .icon-btn--lg {
+      width: 44px;
+      height: 44px;
+    }
+
+    .icon-btn.is-active {
+      background: color-mix(in srgb, var(--color-primary) 34%, var(--color-surface));
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+
+    .icon-btn:active { transform: scale(0.94); }
+
+    /* Bottom floating controls */
+    .bottom-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .bottom-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    /* Crosshair Reticle */
+    .reticle {
+      position: absolute;
+      width: 48px;
+      height: 48px;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: grab;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .reticle:active { cursor: grabbing; }
+
+    .reticle-ring {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid var(--color-primary);
+      box-shadow: 0 0 0 2px rgba(6, 4, 13, 0.78), 0 0 14px color-mix(in srgb, var(--color-primary) 75%, transparent);
+      position: relative;
+      transition: transform 120ms ease;
+    }
+
+    .reticle:active .reticle-ring {
+      transform: scale(1.14);
+    }
+
+    .reticle-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+    }
+
+    .reticle-tick {
+      position: absolute;
+      background: var(--color-primary);
+      box-shadow: 0 0 3px rgba(6, 4, 13, 0.95);
+    }
+
+    .reticle-tick--n { width: 2px; height: 7px; top: -8px; left: 50%; transform: translateX(-50%); }
+    .reticle-tick--s { width: 2px; height: 7px; bottom: -8px; left: 50%; transform: translateX(-50%); }
+    .reticle-tick--w { width: 7px; height: 2px; left: -8px; top: 50%; transform: translateY(-50%); }
+    .reticle-tick--e { width: 7px; height: 2px; right: -8px; top: 50%; transform: translateY(-50%); }
+
+    /* Portrait Floating PiP Card */
+    .pip-card {
+      position: absolute;
+      width: 164px;
+      height: 164px;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1.5px solid color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+      background: #06040D;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+      z-index: 25;
+      transition: top 260ms cubic-bezier(0.22, 1, 0.36, 1), left 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+      cursor: grab;
+    }
+
+    .pip-card.is-dragging {
+      transition: none;
+      cursor: grabbing;
+    }
+
+    .pip-card.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .pip-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 6px;
+      display: flex;
+      justify-content: space-between;
+      background: linear-gradient(to bottom, rgba(6, 4, 13, 0.72), transparent);
+      pointer-events: none;
+    }
+
+    .pip-mini-btn {
+      pointer-events: auto;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(21, 17, 38, 0.76);
+      color: #F3EFFA;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .pip-footer {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 14px 8px 6px;
+      background: linear-gradient(to top, rgba(6, 4, 13, 0.86), transparent);
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .pip-coord {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #F3EFFA;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    /* Split-screen Julia header */
+    .split-julia-header {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .split-julia-actions {
+      display: inline-flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .expand-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+      background: color-mix(in srgb, var(--color-primary) 24%, var(--color-surface));
+      backdrop-filter: blur(20px);
+      color: var(--color-text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .toast-note {
+      position: absolute;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+
+    .toast-note.visible { opacity: 1; }
+
+    .spec-notes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: var(--spacing-md);
+    }
+
+    .note-card {
+      padding: var(--spacing-md);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+    }
+
+    .note-card p {
+      color: var(--color-text-secondary);
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div>
+        <span class="text-caption eyebrow">Feature 5 Prototype &middot; Step 2 (Draw)</span>
+        <h1 class="text-title">Mandelbrot to Julia Mode</h1>
+        <p class="text-body subtitle">
+          Drag the glowing reticle (or click anywhere) on either Mandelbrot canvas to morph its live Julia set in real time. On iPhone portrait, drag the PiP card to snap it to any corner, or tap expand to promote that exact <code>c</code> to full-screen Julia.
+        </p>
+      </div>
+      <a class="text-caption back-link" href="index.html">&larr; Back to Prototype Index</a>
+    </header>
+
+    <section class="layout-grid">
+      <!-- WIDE / LANDSCAPE / IPAD / MACOS 50/50 SPLIT-SCREEN -->
+      <div class="device-col">
+        <div>
+          <h2 class="text-heading">iPad, macOS &amp; Landscape — 50/50 Split-Screen</h2>
+          <p class="text-caption device-caption">Left: Mandelbrot with draggable crosshair &middot; Right: Live 1.0&times; Julia preview with <code>c</code> readout &amp; expand button</p>
+        </div>
+
+        <div class="shell shell--wide" id="wideShell">
+          <!-- Left: Mandelbrot -->
+          <div class="pane" id="wideMandelPane">
+            <canvas class="fractal-canvas" id="wideMandelCanvas"></canvas>
+
+            <div class="top-bar">
+              <div class="glass-pill segmented">
+                <button class="seg-btn active" type="button">Mandelbrot</button>
+                <button class="seg-btn" type="button">Julia</button>
+              </div>
+              <div class="glass-pill" style="padding: 4px 8px; gap: 8px; font-size: 13px;">
+                <span style="opacity:0.45">&#8630;</span>
+                <span style="color:var(--color-primary)">&#8634;</span>
+                <span style="color:var(--color-primary)">&#9776;</span>
+              </div>
+            </div>
+
+            <div class="reticle" id="wideReticle" title="Drag to scrub Julia constant c">
+              <div class="reticle-ring">
+                <div class="reticle-dot"></div>
+                <div class="reticle-tick reticle-tick--n"></div>
+                <div class="reticle-tick reticle-tick--s"></div>
+                <div class="reticle-tick reticle-tick--w"></div>
+                <div class="reticle-tick reticle-tick--e"></div>
+              </div>
+            </div>
+
+            <div class="bottom-bar">
+              <div class="glass-pill text-numeric">1.0&times;</div>
+              <div class="bottom-actions">
+                <button class="icon-btn icon-btn--lg is-active" type="button" title="Mandelbrot to Julia (Active)">&#10024;</button>
+                <button class="icon-btn icon-btn--lg" type="button" title="Colour Palette">&#127912;</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Live Julia -->
+          <div class="pane pane--right" id="wideJuliaPane">
+            <canvas class="fractal-canvas julia-click" id="wideJuliaCanvas" title="Click to explore full-screen Julia"></canvas>
+
+            <div class="split-julia-header">
+              <div class="glass-pill">
+                <span class="text-caption" style="color:var(--color-text-secondary)">Julia</span>
+                <span class="text-numeric" id="wideCoordText">-0.745 + 0.186i</span>
+              </div>
+              <div class="split-julia-actions">
+                <button class="expand-pill" type="button" id="wideExpandBtn">&#8599; Explore</button>
+                <button class="icon-btn" type="button" title="Close split view">&times;</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-pill text-caption toast-note" id="wideToast">Promoted c to full-screen Julia!</div>
+        </div>
+      </div>
+
+      <!-- IPHONE PORTRAIT — DRAGGABLE FLOATING PIP CARD -->
+      <div class="device-col">
+        <div>
+          <h2 class="text-heading">iPhone Portrait — Floating PiP Card</h2>
+          <p class="text-caption device-caption">164&times;164 pt glass card &middot; Drag card to snap to any corner &middot; Tap toggle button below</p>
+        </div>
+
+        <div class="shell shell--iphone" id="phoneShell">
+          <div class="pane" id="phoneMandelPane">
+            <canvas class="fractal-canvas" id="phoneMandelCanvas"></canvas>
+
+            <div class="top-bar">
+              <div class="glass-pill segmented">
+                <button class="seg-btn active" type="button">Mandelbrot</button>
+                <button class="seg-btn" type="button">Julia</button>
+              </div>
+              <div class="glass-pill" style="padding: 4px 10px; gap: 10px; font-size: 13px;">
+                <span style="opacity:0.45">&#8630;</span>
+                <span style="color:var(--color-primary)">&#8634;</span>
+                <span style="color:var(--color-primary)">&#9776;</span>
+              </div>
+            </div>
+
+            <!-- Draggable Glowing Reticle -->
+            <div class="reticle" id="phoneReticle" title="Drag to scrub Julia constant c">
+              <div class="reticle-ring">
+                <div class="reticle-dot"></div>
+                <div class="reticle-tick reticle-tick--n"></div>
+                <div class="reticle-tick reticle-tick--s"></div>
+                <div class="reticle-tick reticle-tick--w"></div>
+                <div class="reticle-tick reticle-tick--e"></div>
+              </div>
+            </div>
+
+            <!-- Draggable Floating PiP Card -->
+            <div class="pip-card" id="pipCard" style="top: 68px; left: 210px;">
+              <canvas class="fractal-canvas julia-click" id="phoneJuliaCanvas"></canvas>
+              <div class="pip-top">
+                <button class="pip-mini-btn" type="button" id="pipCloseBtn" title="Close live Julia">&times;</button>
+                <button class="pip-mini-btn" type="button" id="pipExpandBtn" title="Explore full-screen Julia">&#8599;</button>
+              </div>
+              <div class="pip-footer">
+                <span class="pip-coord" id="phoneCoordText">-0.745 + 0.186i</span>
+              </div>
+            </div>
+
+            <!-- Bottom Bar with Linked Toggle beside Palette -->
+            <div class="bottom-bar">
+              <div class="glass-pill text-numeric">1.0&times;</div>
+              <div class="bottom-actions">
+                <button class="icon-btn icon-btn--lg is-active" type="button" id="phoneLinkToggle" title="Toggle Mandelbrot to Julia">&#10024;</button>
+                <button class="icon-btn icon-btn--lg" type="button" title="Colour Palette">&#127912;</button>
+              </div>
+            </div>
+
+            <div class="glass-pill text-caption toast-note" id="phoneToast">Promoted c to full-screen Julia!</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="spec-notes">
+      <div class="note-card">
+        <h3 class="text-heading">Zero-Lag 120fps Scrubbing</h3>
+        <p class="text-caption">Dragging the reticle or tapping Mandelbrot only re-renders the compact 1.0&times; Julia preview — zero Mandelbrot redraws, even at 10<sup>100</sup>&times; zoom.</p>
+      </div>
+      <div class="note-card">
+        <h3 class="text-heading">Anchored Across Pan &amp; Zoom</h3>
+        <p class="text-caption">Panning/pinching outside the reticle moves Mandelbrot normally while keeping the reticle locked to its complex coordinate (clamping gently at the 28 pt edge if panned away).</p>
+      </div>
+      <div class="note-card">
+        <h3 class="text-heading">Full-Precision Promotion</h3>
+        <p class="text-caption">Tapping the PiP card or split-screen expand button transfers the full arbitrary-precision <code>BigFloat</code> coordinate into Julia and opens full-screen exploration.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      // Shared Nebula palette stops
+      const stops = [
+        [0.00, [11, 9, 21]],
+        [0.24, [61, 30, 122]],
+        [0.50, [139, 92, 246]],
+        [0.74, [56, 189, 248]],
+        [0.90, [245, 233, 255]],
+        [1.00, [11, 9, 21]]
+      ];
+
+      function samplePalette(nu) {
+        const t = ((nu * 0.045) % 1 + 1) % 1;
+        for (let i = 0; i < stops.length - 1; i++) {
+          const [t0, c0] = stops[i];
+          const [t1, c1] = stops[i + 1];
+          if (t >= t0 && t <= t1) {
+            const u = (t - t0) / (t1 - t0);
+            const mu = (1 - Math.cos(u * Math.PI)) * 0.5;
+            return [
+              c0[0] + (c1[0] - c0[0]) * mu,
+              c0[1] + (c1[1] - c0[1]) * mu,
+              c0[2] + (c1[2] - c0[2]) * mu
+            ];
+          }
+        }
+        return stops[0][1];
+      }
+
+      function renderMandelbrot(canvas, centerRe, centerIm, span) {
+        const w = canvas.width = Math.max(1, Math.floor(canvas.clientWidth));
+        const h = canvas.height = Math.max(1, Math.floor(canvas.clientHeight));
+        const ctx = canvas.getContext("2d");
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+        const scale = span / Math.min(w, h);
+        const maxIter = 120;
+
+        for (let y = 0; y < h; y++) {
+          const ci = centerIm + (h * 0.5 - y) * scale;
+          for (let x = 0; x < w; x++) {
+            const cr = centerRe + (x - w * 0.5) * scale;
+            let zr = 0, zi = 0, zr2 = 0, zi2 = 0, n = 0;
+            while (n < maxIter && zr2 + zi2 <= 16) {
+              zi = 2 * zr * zi + ci;
+              zr = zr2 - zi2 + cr;
+              zr2 = zr * zr;
+              zi2 = zi * zi;
+              n++;
+            }
+            const idx = (y * w + x) * 4;
+            if (n === maxIter) {
+              data[idx] = 6; data[idx + 1] = 4; data[idx + 2] = 13; data[idx + 3] = 255;
+            } else {
+              const nu = n + 1 - Math.log2(Math.max(1e-6, Math.log2(Math.sqrt(zr2 + zi2))));
+              const [r, g, b] = samplePalette(nu);
+              data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 255;
+            }
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+
+      function renderJulia(canvas, cr, ci) {
+        const w = canvas.width = Math.max(1, Math.floor(canvas.clientWidth * 0.8));
+        const h = canvas.height = Math.max(1, Math.floor(canvas.clientHeight * 0.8));
+        const ctx = canvas.getContext("2d");
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+        const scale = 3.1 / Math.min(w, h);
+        const maxIter = 110;
+
+        for (let y = 0; y < h; y++) {
+          const startZi = (h * 0.5 - y) * scale;
+          for (let x = 0; x < w; x++) {
+            let zr = (x - w * 0.5) * scale;
+            let zi = startZi;
+            let zr2 = zr * zr, zi2 = zi * zi, n = 0;
+            while (n < maxIter && zr2 + zi2 <= 16) {
+              zi = 2 * zr * zi + ci;
+              zr = zr2 - zi2 + cr;
+              zr2 = zr * zr;
+              zi2 = zi * zi;
+              n++;
+            }
+            const idx = (y * w + x) * 4;
+            if (n === maxIter) {
+              data[idx] = 6; data[idx + 1] = 4; data[idx + 2] = 13; data[idx + 3] = 255;
+            } else {
+              const nu = n + 1 - Math.log2(Math.max(1e-6, Math.log2(Math.sqrt(zr2 + zi2))));
+              const [r, g, b] = samplePalette(nu);
+              data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 255;
+            }
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+
+      // Shared interactive c coordinate (starts at Seahorse Spiral!)
+      const state = { re: -0.745, im: 0.186, mandelRe: -0.5, mandelIm: 0.0, span: 3.0 };
+
+      const wideMandel = document.getElementById("wideMandelCanvas");
+      const wideJulia = document.getElementById("wideJuliaCanvas");
+      const wideReticle = document.getElementById("wideReticle");
+      const wideCoord = document.getElementById("wideCoordText");
+
+      const phoneMandel = document.getElementById("phoneMandelCanvas");
+      const phoneJulia = document.getElementById("phoneJuliaCanvas");
+      const phoneReticle = document.getElementById("phoneReticle");
+      const phoneCoord = document.getElementById("phoneCoordText");
+      const pipCard = document.getElementById("pipCard");
+
+      function formatC(re, im) {
+        const reStr = (re >= 0 ? "+" : "") + re.toFixed(3);
+        const imSign = im >= 0 ? "+" : "-";
+        return `${reStr} ${imSign} ${Math.abs(im).toFixed(3)}i`;
+      }
+
+      function complexToPx(canvas, re, im) {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const scale = state.span / Math.min(w, h);
+        return {
+          x: w * 0.5 + (re - state.mandelRe) / scale,
+          y: h * 0.5 - (im - state.mandelIm) / scale
+        };
+      }
+
+      function pxToComplex(canvas, x, y) {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const scale = state.span / Math.min(w, h);
+        return {
+          re: state.mandelRe + (x - w * 0.5) * scale,
+          im: state.mandelIm + (h * 0.5 - y) * scale
+        };
+      }
+
+      function syncJuliaAndReticles() {
+        const label = formatC(state.re, state.im);
+        wideCoord.textContent = label;
+        phoneCoord.textContent = label;
+
+        const wp = complexToPx(wideMandel, state.re, state.im);
+        wideReticle.style.left = Math.max(24, Math.min(wideMandel.clientWidth - 24, wp.x)) + "px";
+        wideReticle.style.top = Math.max(64, Math.min(wideMandel.clientHeight - 64, wp.y)) + "px";
+
+        const pp = complexToPx(phoneMandel, state.re, state.im);
+        phoneReticle.style.left = Math.max(24, Math.min(phoneMandel.clientWidth - 24, pp.x)) + "px";
+        phoneReticle.style.top = Math.max(64, Math.min(phoneMandel.clientHeight - 64, pp.y)) + "px";
+
+        renderJulia(wideJulia, state.re, state.im);
+        renderJulia(phoneJulia, state.re, state.im);
+      }
+
+      function bindMandelScrub(pane, canvas) {
+        let dragging = false;
+        function updateFromEvent(e) {
+          const rect = canvas.getBoundingClientRect();
+          const x = Math.max(16, Math.min(rect.width - 16, e.clientX - rect.left));
+          const y = Math.max(16, Math.min(rect.height - 16, e.clientY - rect.top));
+          const c = pxToComplex(canvas, x, y);
+          state.re = Math.max(-2, Math.min(2, c.re));
+          state.im = Math.max(-2, Math.min(2, c.im));
+          syncJuliaAndReticles();
+        }
+        pane.addEventListener("pointerdown", (e) => {
+          if (e.target.closest("button") || e.target.closest(".pip-card")) return;
+          dragging = true;
+          pane.setPointerCapture(e.pointerId);
+          updateFromEvent(e);
+        });
+        pane.addEventListener("pointermove", (e) => {
+          if (!dragging) return;
+          updateFromEvent(e);
+        });
+        pane.addEventListener("pointerup", () => { dragging = false; });
+      }
+
+      bindMandelScrub(document.getElementById("wideMandelPane"), wideMandel);
+      bindMandelScrub(document.getElementById("phoneMandelPane"), phoneMandel);
+
+      // Draggable corner-snapping PiP card on iPhone Portrait
+      let pipDragging = false, pipStartX = 0, pipStartY = 0, pipOrigLeft = 210, pipOrigTop = 68, pipMoved = false;
+      pipCard.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button")) return;
+        pipDragging = true;
+        pipMoved = false;
+        pipStartX = e.clientX;
+        pipStartY = e.clientY;
+        pipOrigLeft = parseFloat(pipCard.style.left) || 210;
+        pipOrigTop = parseFloat(pipCard.style.top) || 68;
+        pipCard.classList.add("is-dragging");
+        pipCard.setPointerCapture(e.pointerId);
+      });
+      pipCard.addEventListener("pointermove", (e) => {
+        if (!pipDragging) return;
+        const dx = e.clientX - pipStartX;
+        const dy = e.clientY - pipStartY;
+        if (Math.hypot(dx, dy) > 5) pipMoved = true;
+        pipCard.style.left = Math.max(14, Math.min(212, pipOrigLeft + dx)) + "px";
+        pipCard.style.top = Math.max(66, Math.min(518, pipOrigTop + dy)) + "px";
+      });
+      pipCard.addEventListener("pointerup", () => {
+        if (!pipDragging) return;
+        pipDragging = false;
+        pipCard.classList.remove("is-dragging");
+        if (!pipMoved) {
+          flashToast("phoneToast");
+          return;
+        }
+        // Snap to nearest of 4 safe corners
+        const curL = parseFloat(pipCard.style.left);
+        const curT = parseFloat(pipCard.style.top);
+        pipCard.style.left = curL < 113 ? "14px" : "210px";
+        pipCard.style.top = curT < 292 ? "68px" : "516px";
+      });
+
+      function flashToast(id) {
+        const el = document.getElementById(id);
+        el.textContent = `Opened full-screen Julia at ${formatC(state.re, state.im)}`;
+        el.classList.add("visible");
+        setTimeout(() => el.classList.remove("visible"), 1800);
+      }
+
+      document.getElementById("wideExpandBtn").addEventListener("click", () => flashToast("wideToast"));
+      wideJulia.addEventListener("click", () => flashToast("wideToast"));
+      document.getElementById("pipExpandBtn").addEventListener("click", () => flashToast("phoneToast"));
+
+      // Toggle PiP visibility on iPhone prototype
+      let phoneLinked = true;
+      const phoneLinkToggle = document.getElementById("phoneLinkToggle");
+      function setPhoneLinked(on) {
+        phoneLinked = on;
+        phoneLinkToggle.classList.toggle("is-active", on);
+        pipCard.classList.toggle("is-hidden", !on);
+        phoneReticle.style.display = on ? "flex" : "none";
+      }
+      phoneLinkToggle.addEventListener("click", () => setPhoneLinked(!phoneLinked));
+      document.getElementById("pipCloseBtn").addEventListener("click", () => setPhoneLinked(false));
+
+      // Initial render
+      function initRender() {
+        renderMandelbrot(wideMandel, state.mandelRe, state.mandelIm, state.span);
+        renderMandelbrot(phoneMandel, state.mandelRe, state.mandelIm, state.span);
+        syncJuliaAndReticles();
+      }
+      window.addEventListener("resize", initRender);
+      initRender();
+    })();
+  </script>
+</body>
+</html>

@@ -28,6 +28,9 @@ public struct ExplorerEngine: Sendable {
     }
     endGestureIfNeeded()
     state.activeFractal = kind
+    if kind != .mandelbrot {
+      state.isMandelbrotToJuliaActive = false
+    }
     return ExplorerTransitionResult()
   }
 
@@ -55,6 +58,7 @@ public struct ExplorerEngine: Sendable {
     if updated != state.activeViewport {
       state.activeViewport = updated
       gestureDidMutate = true
+      clampLinkedJuliaPointIfNeeded(viewportSize: viewportSize)
     }
     return ExplorerTransitionResult(didChangePersistedState: false)
   }
@@ -77,6 +81,7 @@ public struct ExplorerEngine: Sendable {
     if updated != state.activeViewport {
       state.activeViewport = updated
       gestureDidMutate = true
+      clampLinkedJuliaPointIfNeeded(viewportSize: viewportSize)
     }
     return ExplorerTransitionResult(didChangePersistedState: false)
   }
@@ -107,6 +112,7 @@ public struct ExplorerEngine: Sendable {
         gestureDidMutate = true
       }
       state.activeViewport = result.viewport
+      clampLinkedJuliaPointIfNeeded(viewportSize: viewportSize)
       return ExplorerTransitionResult(
         hitMaxZoomLimit: result.hitMaxZoomLimit,
         didChangePersistedState: pushHistoryImmediately
@@ -125,7 +131,7 @@ public struct ExplorerEngine: Sendable {
   }
 
   @discardableResult
-  private mutating func endGestureIfNeeded() -> ExplorerTransitionResult {
+  mutating func endGestureIfNeeded() -> ExplorerTransitionResult {
     defer {
       gestureStartViewport = nil
       gestureDidMutate = false
