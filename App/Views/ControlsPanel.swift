@@ -15,11 +15,19 @@ struct ControlsPanel: View {
               .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-              ToolbarItem(placement: .confirmationAction) {
-                Button("Close Controls", systemImage: "xmark") {
-                  viewModel.setControlsOpen(false)
+              #if os(iOS)
+                ToolbarItem(placement: .topBarTrailing) {
+                  Button("Close Controls", systemImage: "xmark") {
+                    viewModel.setControlsOpen(false)
+                  }
                 }
-              }
+              #else
+                ToolbarItem(placement: .cancellationAction) {
+                  Button("Close Controls", systemImage: "xmark") {
+                    viewModel.setControlsOpen(false)
+                  }
+                }
+              #endif
             }
         }
       } else {
@@ -33,14 +41,18 @@ struct ControlsPanel: View {
   private var controlsForm: some View {
     Form {
       IterationsControl(viewModel: viewModel)
+        .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
 
       if viewModel.state.activeFractal == .julia {
         JuliaControls(viewModel: viewModel)
+          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
       }
 
       CoordinatesCard(viewModel: viewModel)
+        .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
     }
     .formStyle(.grouped)
+    .scrollContentBackground(.hidden)
   }
 }
 

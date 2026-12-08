@@ -56,6 +56,11 @@ struct ExplorerScreen: View {
           .presentationDragIndicator(.visible)
           .presentationBackgroundInteraction(.enabled(upThrough: .medium))
           .presentationCornerRadius(DesignTokens.Radius.lg)
+          .presentationBackground {
+            Rectangle()
+              .fill(.thickMaterial)
+              .overlay(DesignTokens.Colors.background.opacity(0.82))
+          }
       }
       .inspector(
         isPresented: Binding(
