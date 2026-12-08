@@ -137,7 +137,7 @@ struct FractalSwitcher: View {
     }
     .pickerStyle(.segmented)
     .labelsHidden()
-    .fixedSize()
+    .frame(minWidth: 212, idealWidth: 216)
   }
 }
 
