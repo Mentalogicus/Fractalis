@@ -74,8 +74,11 @@ struct IterationsControl: View {
 
   private var manualSliderBinding: Binding<Double> {
     Binding(
-      get: { Double(viewModel.state.manualIterations) },
-      set: { viewModel.setManualIterations(Int($0.rounded()), isEditing: true) }
+      get: { log10(Double(max(FractalMath.manualIterationsRange.lowerBound, viewModel.state.manualIterations))) },
+      set: {
+        let linear = Int(pow(10.0, $0).rounded())
+        viewModel.setManualIterations(linear, isEditing: true)
+      }
     )
   }
 
@@ -109,7 +112,7 @@ struct AutoIterationsToggle: View {
       HStack {
         Text("Auto (scales with zoom)")
         Spacer()
-        Text("\(activeIterations)")
+        Text(FractalMath.formatGroupedInteger(activeIterations))
           .font(DesignTokens.Typography.numeric)
           .monospacedDigit()
           .foregroundStyle(.secondary)
@@ -125,10 +128,16 @@ struct IterationsSlider: View {
   let isDisabled: Bool
   let onEditingChanged: (Bool) -> Void
 
+  private static let logRange: ClosedRange<Double> =
+    log10(
+      Double(FractalMath.manualIterationsRange.lowerBound))...log10(
+      Double(FractalMath.manualIterationsRange.upperBound)
+    )
+
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
       LabeledContent("Manual limit") {
-        Text("\(displayValue)")
+        Text(FractalMath.formatGroupedInteger(displayValue))
           .font(DesignTokens.Typography.numeric)
           .monospacedDigit()
       }
@@ -136,11 +145,7 @@ struct IterationsSlider: View {
 
       Slider(
         value: $value,
-        in: Double(
-          FractalMath.manualIterationsRange.lowerBound)...Double(
-            FractalMath.manualIterationsRange.upperBound
-          ),
-        step: Double(FractalMath.manualIterationsStep),
+        in: Self.logRange,
         onEditingChanged: onEditingChanged
       )
       .tint(DesignTokens.Colors.primary)
@@ -300,17 +305,27 @@ struct CoordinatesCard: View {
         )
       }
     } header: {
-      HStack {
+      HStack(spacing: DesignTokens.Spacing.sm) {
         Text("Coordinates")
         Spacer()
-        if viewModel.isCopiedBadgeVisible {
+        switch viewModel.coordinatesBadgeState {
+        case .hidden:
+          EmptyView()
+        case .copied:
           StatusBadge(title: "Copied", systemImage: "checkmark", isError: false)
+        case .pasted:
+          StatusBadge(title: "Pasted", systemImage: "checkmark", isError: false)
+        case .invalid:
+          StatusBadge(title: "Invalid", isError: true)
+        }
+        PasteCoordinatesButton {
+          viewModel.pasteViewportCoordinates()
         }
         CopyCoordinatesButton {
           viewModel.copyCoordinates()
         }
       }
-      .animation(.easeInOut(duration: 0.15), value: viewModel.isCopiedBadgeVisible)
+      .animation(.easeInOut(duration: 0.15), value: viewModel.coordinatesBadgeState)
     }
   }
 }
@@ -327,19 +342,35 @@ struct CenterReadout: View {
           .font(DesignTokens.Typography.numeric)
           .monospacedDigit()
           .lineLimit(1)
+          .minimumScaleFactor(0.8)
       }
       LabeledContent("Im") {
         Text(centerImag)
           .font(DesignTokens.Typography.numeric)
           .monospacedDigit()
           .lineLimit(1)
+          .minimumScaleFactor(0.8)
       }
       LabeledContent("Zoom") {
         Text(zoom)
           .font(DesignTokens.Typography.numeric)
           .monospacedDigit()
+          .lineLimit(1)
       }
     }
+  }
+}
+
+struct PasteCoordinatesButton: View {
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Label("Paste coordinates", systemImage: "doc.on.clipboard")
+        .labelStyle(.iconOnly)
+    }
+    .buttonStyle(.borderless)
+    .help("Paste coordinates")
   }
 }
 

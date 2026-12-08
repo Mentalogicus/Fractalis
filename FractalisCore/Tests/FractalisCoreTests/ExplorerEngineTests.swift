@@ -173,8 +173,8 @@ struct ExplorerEngineTests {
     engine.setManualIterations(1020)
     #expect(engine.state.activeIterations == 1020)
 
-    engine.setManualIterations(99_999)
-    #expect(engine.state.manualIterations == 5000)
+    engine.setManualIterations(2_500_000)
+    #expect(engine.state.manualIterations == 1_000_000)
 
     engine.setManualIterations(5)
     #expect(engine.state.manualIterations == 50)

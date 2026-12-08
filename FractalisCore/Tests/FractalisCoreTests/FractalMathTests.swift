@@ -69,7 +69,7 @@ struct FractalMathTests {
     #expect(abs(before.imag - after.imag) < 1e-12)
   }
 
-  @Test("Zoom clamps cleanly at min 0.25x and max 1e12x and reports limit hit")
+  @Test("Zoom clamps cleanly at min 0.25x and allows unlimited deep zoom beyond 1e12x")
   func zoomClamping() {
     let size = Size2D(width: 600, height: 600)
     let center = Point2D(x: 300, y: 300)
@@ -78,10 +78,10 @@ struct FractalMathTests {
     #expect(low.viewport.zoom == 0.25)
     #expect(!low.hitMaxZoomLimit)
 
-    let atMax = ViewportState(centerReal: DoubleFloat(-0.5), centerImag: .zero, zoom: 1e12)
-    let over = FractalMath.zoomedViewport(from: atMax, factor: 2.0, anchor: center, viewportSize: size)
-    #expect(over.viewport.zoom == 1e12)
-    #expect(over.hitMaxZoomLimit)
+    let atDeep = ViewportState(centerReal: DoubleFloat(-0.5), centerImag: .zero, zoom: 1e12)
+    let over = FractalMath.zoomedViewport(from: atDeep, factor: 2.0, anchor: center, viewportSize: size)
+    #expect(abs(over.viewport.log10Zoom - (12.0 + log10(2.0))) < 1e-12)
+    #expect(!over.hitMaxZoomLimit)
 
     let invalid = FractalMath.zoomedViewport(from: .defaultMandelbrot, factor: -1.0, anchor: center, viewportSize: size)
     #expect(invalid.viewport == .defaultMandelbrot)
@@ -95,9 +95,11 @@ struct FractalMathTests {
     #expect(FractalMath.formatZoom(1.0) == "1.0×")
     #expect(FractalMath.formatZoom(42.5) == "42.5×")
     #expect(FractalMath.formatZoom(4_280.0) == "4,280×")
-    #expect(FractalMath.formatZoom(99_999.0) == "99,999×")
-    #expect(FractalMath.formatZoom(100_000.0) == "1.0e5×")
+    #expect(FractalMath.formatZoom(125_000.0) == "125,000×")
+    #expect(FractalMath.formatZoom(1_000_000.0) == "1.0e6×")
     #expect(FractalMath.formatZoom(1.4e9) == "1.4e9×")
+    #expect(FractalMath.formatZoom(log10Zoom: 120.146128) == "1.4e120×")
+    #expect(FractalMath.formatZoom(log10Zoom: 1000.568201) == "3.7e1000×")
 
     #expect(FractalMath.formatCoordinate(-0.5, zoom: 1.0) == "-0.5000")
     #expect(FractalMath.formatCoordinate(0.0, zoom: 1.0) == "+0.0000")

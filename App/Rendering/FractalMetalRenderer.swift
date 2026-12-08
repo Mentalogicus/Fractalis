@@ -22,12 +22,51 @@ struct EscapeShaderUniforms {
   var fractalKind: UInt32
 }
 
+/// Uniform layout mirroring `PerturbFloatUniforms` in `FractalShaders.metal`.
+struct PerturbFloatShaderUniforms {
+  var refOffsetRe: Float
+  var refOffsetIm: Float
+  var scale: Float
+  var viewportWidth: Float
+  var viewportHeight: Float
+  var juliaRe: Float
+  var juliaIm: Float
+  var maxIterations: UInt32
+  var orbitLength: UInt32
+  var fractalKind: UInt32
+}
+
+/// Uniform layout mirroring `PerturbScaledUniforms` in `FractalShaders.metal`.
+struct PerturbScaledShaderUniforms {
+  var refOffsetReM: Float
+  var refOffsetReE: Int32
+  var refOffsetImM: Float
+  var refOffsetImE: Int32
+  var scaleM: Float
+  var scaleE: Int32
+  var viewportWidth: Float
+  var viewportHeight: Float
+  var juliaRe: Float
+  var juliaIm: Float
+  var maxIterations: UInt32
+  var orbitLength: UInt32
+  var fractalKind: UInt32
+}
+
 /// Uniform layout mirroring `ColorUniforms` in `FractalShaders.metal`.
 struct ColorShaderUniforms {
   var paletteOffset: Float
   var paletteDensity: Float
   var isSmoothColoring: UInt32
-  var padding0: UInt32
+  var hasPreviewTransform: UInt32
+  var previewScale: Float
+  var previewOffsetX: Float
+  var previewOffsetY: Float
+  var drawableWidth: Float
+  var drawableHeight: Float
+  var padding0: Float
+  var padding1: Float
+  var padding2: Float
   var stop0: SIMD4<Float>
   var stop1: SIMD4<Float>
   var stop2: SIMD4<Float>
@@ -40,32 +79,49 @@ struct RenderSnapshot: Equatable {
   var fractal: FractalKind
   var viewport: ViewportState
   var maxIterations: Int
-  var juliaReal: Double
-  var juliaImag: Double
+  var juliaRealBig: BigFloat
+  var juliaImagBig: BigFloat
   var palette: PaletteSettings
   var isCyclingPalette: Bool
   var isInteracting: Bool
+
+  var juliaReal: Double { juliaRealBig.doubleValue }
+  var juliaImag: Double { juliaImagBig.doubleValue }
 }
 
 struct EscapeCacheKey: Equatable {
   var fractal: FractalKind
-  var centerReal: DoubleFloat
-  var centerImag: DoubleFloat
-  var zoom: Double
+  var centerRealBig: BigFloat
+  var centerImagBig: BigFloat
+  var log10Zoom: Double
   var maxIterations: Int
-  var juliaReal: Double
-  var juliaImag: Double
+  var juliaRealBig: BigFloat
+  var juliaImagBig: BigFloat
   var width: Int
   var height: Int
 
+  var centerReal: DoubleFloat { centerRealBig.doubleFloatValue }
+  var centerImag: DoubleFloat { centerImagBig.doubleFloatValue }
+  var zoom: Double {
+    log10Zoom < 308.0 ? pow(10.0, log10Zoom) : .greatestFiniteMagnitude
+  }
+
   func matchesPanInvariants(_ other: EscapeCacheKey) -> Bool {
     fractal == other.fractal
-      && zoom == other.zoom
+      && abs(log10Zoom - other.log10Zoom) < 1e-12
       && maxIterations == other.maxIterations
-      && juliaReal == other.juliaReal
-      && juliaImag == other.juliaImag
+      && juliaRealBig == other.juliaRealBig
+      && juliaImagBig == other.juliaImagBig
       && width == other.width
       && height == other.height
+  }
+
+  func matchesPreviewFamily(_ snapshot: RenderSnapshot) -> Bool {
+    guard fractal == snapshot.fractal else { return false }
+    if fractal == .julia {
+      return juliaRealBig == snapshot.juliaRealBig && juliaImagBig == snapshot.juliaImagBig
+    }
+    return true
   }
 }
 
@@ -73,6 +129,21 @@ struct EscapePassParameters {
   var centerReal: DoubleFloat
   var centerImag: DoubleFloat
   var scale: Double
+}
+
+struct PreviewTransform {
+  var mode: UInt32  // 0 = direct 1:1, 1 = affine preview, 2 = blank interior
+  var scale: Float
+  var offsetX: Float
+  var offsetY: Float
+
+  static let direct = PreviewTransform(mode: 0, scale: 1.0, offsetX: 0.0, offsetY: 0.0)
+  static let blank = PreviewTransform(mode: 2, scale: 1.0, offsetX: 0.0, offsetY: 0.0)
+}
+
+struct ReadyDeepOrbit {
+  var key: EscapeCacheKey
+  var orbit: ReferenceOrbit
 }
 
 enum EscapePassOutcome {
@@ -86,10 +157,14 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   let device: MTLDevice
   let commandQueue: MTLCommandQueue
   let escapePipelineState: MTLRenderPipelineState
+  let perturbFloatPipelineState: MTLRenderPipelineState
+  let perturbScaledPipelineState: MTLRenderPipelineState
   let colorPipelineState: MTLRenderPipelineState
 
   var snapshot: RenderSnapshot
+  weak var attachedView: MTKView?
   var onSharpeningChanged: ((Bool) -> Void)?
+  var onDeepProgressChanged: ((Double?) -> Void)?
   var onViewportSizeChanged: ((Size2D) -> Void)?
   var onAdvancePaletteCycle: ((Double) -> Double)?
 
@@ -97,9 +172,16 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   var activeTextureIndex = 0
   var cachedEscapeKey: EscapeCacheKey?
 
-  private var resolutionPolicy = AdaptiveResolutionPolicy()
-  private var sharpeningIndicatorVisible = false
-  private var sharpeningDelayTask: Task<Void, Never>?
+  var deepOrbitTask: Task<Void, Never>?
+  var deepCancelFlag: AtomicCancelFlag?
+  var inFlightDeepKey: EscapeCacheKey?
+  var readyDeepOrbit: ReadyDeepOrbit?
+  var deepGeneration: UInt64 = 0
+  var refOrbitBuffer: MTLBuffer?
+
+  var resolutionPolicy = AdaptiveResolutionPolicy()
+  var sharpeningIndicatorVisible = false
+  var sharpeningDelayTask: Task<Void, Never>?
   private var lastCycleTimestamp: CFTimeInterval?
 
   init?(
@@ -112,24 +194,33 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       let library = device.makeDefaultLibrary(),
       let vertexFunction = library.makeFunction(name: "fractalVertex"),
       let escapeFunction = library.makeFunction(name: "fractalEscapeFragment"),
-      let colorFunction = library.makeFunction(name: "fractalColorFragment")
-    else {
-      return nil
-    }
-
-    let escapeDescriptor = MTLRenderPipelineDescriptor()
-    escapeDescriptor.vertexFunction = vertexFunction
-    escapeDescriptor.fragmentFunction = escapeFunction
-    escapeDescriptor.colorAttachments[0].pixelFormat = .rg32Float
-
-    let colorDescriptor = MTLRenderPipelineDescriptor()
-    colorDescriptor.vertexFunction = vertexFunction
-    colorDescriptor.fragmentFunction = colorFunction
-    colorDescriptor.colorAttachments[0].pixelFormat = pixelFormat
-
-    guard
-      let escapePipeline = try? device.makeRenderPipelineState(descriptor: escapeDescriptor),
-      let colorPipeline = try? device.makeRenderPipelineState(descriptor: colorDescriptor)
+      let perturbFloatFunction = library.makeFunction(name: "fractalPerturbFloatFragment"),
+      let perturbScaledFunction = library.makeFunction(name: "fractalPerturbScaledFragment"),
+      let colorFunction = library.makeFunction(name: "fractalColorFragment"),
+      let escapePipeline = Self.makePipeline(
+        device: device,
+        vertex: vertexFunction,
+        fragment: escapeFunction,
+        pixelFormat: .rg32Float
+      ),
+      let perturbFloatPipeline = Self.makePipeline(
+        device: device,
+        vertex: vertexFunction,
+        fragment: perturbFloatFunction,
+        pixelFormat: .rg32Float
+      ),
+      let perturbScaledPipeline = Self.makePipeline(
+        device: device,
+        vertex: vertexFunction,
+        fragment: perturbScaledFunction,
+        pixelFormat: .rg32Float
+      ),
+      let colorPipeline = Self.makePipeline(
+        device: device,
+        vertex: vertexFunction,
+        fragment: colorFunction,
+        pixelFormat: pixelFormat
+      )
     else {
       return nil
     }
@@ -137,29 +228,43 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     self.device = device
     self.commandQueue = queue
     self.escapePipelineState = escapePipeline
+    self.perturbFloatPipelineState = perturbFloatPipeline
+    self.perturbScaledPipelineState = perturbScaledPipeline
     self.colorPipelineState = colorPipeline
     self.snapshot = initialSnapshot
     super.init()
   }
 
+  private static func makePipeline(
+    device: MTLDevice,
+    vertex: MTLFunction,
+    fragment: MTLFunction,
+    pixelFormat: MTLPixelFormat
+  ) -> MTLRenderPipelineState? {
+    let descriptor = MTLRenderPipelineDescriptor()
+    descriptor.vertexFunction = vertex
+    descriptor.fragmentFunction = fragment
+    descriptor.colorAttachments[0].pixelFormat = pixelFormat
+    return try? device.makeRenderPipelineState(descriptor: descriptor)
+  }
+
   func updateSnapshot(_ next: RenderSnapshot, in view: MTKView) {
+    attachedView = view
     let wasCycling = snapshot.isCyclingPalette
     snapshot = next
 
-    let isPurePan: Bool
-    if let cached = cachedEscapeKey {
-      isPurePan =
-        cached.fractal == next.fractal
-        && cached.zoom == next.viewport.zoom
-        && cached.maxIterations == next.maxIterations
-        && cached.juliaReal == next.juliaReal
-        && cached.juliaImag == next.juliaImag
+    if next.viewport.isDeepZoom {
+      if !next.isInteracting {
+        resolutionPolicy.update(isInteracting: false, isPurePan: false)
+        applyResolutionScale(to: view)
+      }
+      scheduleDeepZoomIfNeeded(for: next, in: view)
     } else {
-      isPurePan = false
+      cancelDeepOrbitComputation()
+      let isPurePan = computeIsPurePan(for: next)
+      resolutionPolicy.update(isInteracting: next.isInteracting, isPurePan: isPurePan)
+      applyResolutionScale(to: view)
     }
-
-    resolutionPolicy.update(isInteracting: next.isInteracting, isPurePan: isPurePan)
-    applyResolutionScale(to: view)
 
     if next.isCyclingPalette != wasCycling {
       if next.isCyclingPalette {
@@ -177,10 +282,23 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     }
   }
 
+  private func computeIsPurePan(for next: RenderSnapshot) -> Bool {
+    guard let cached = cachedEscapeKey else { return false }
+    return cached.fractal == next.fractal
+      && abs(cached.log10Zoom - next.viewport.log10Zoom) < 1e-12
+      && cached.maxIterations == next.maxIterations
+      && cached.juliaRealBig == next.juliaRealBig
+      && cached.juliaImagBig == next.juliaImagBig
+  }
+
   func handleLayout(in view: MTKView) {
+    attachedView = view
     guard view.bounds.width > 0, view.bounds.height > 0 else { return }
     onViewportSizeChanged?(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
     applyResolutionScale(to: view)
+    if snapshot.viewport.isDeepZoom {
+      scheduleDeepZoomIfNeeded(for: snapshot, in: view)
+    }
     if !snapshot.isCyclingPalette {
       requestDraw(in: view)
     }
@@ -213,14 +331,19 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   }
 
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+    attachedView = view
     guard view.bounds.width > 0, view.bounds.height > 0 else { return }
     onViewportSizeChanged?(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
+    if snapshot.viewport.isDeepZoom {
+      scheduleDeepZoomIfNeeded(for: snapshot, in: view)
+    }
     if !snapshot.isCyclingPalette {
       requestDraw(in: view)
     }
   }
 
   func draw(in view: MTKView) {
+    attachedView = view
     let texW = Int(view.drawableSize.width)
     let texH = Int(view.drawableSize.height)
     guard
@@ -228,7 +351,6 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       view.bounds.height > 0,
       texW >= 1,
       texH >= 1,
-      ensureEscapeTextures(width: texW, height: texH),
       let renderPass = view.currentRenderPassDescriptor,
       let drawable = view.currentDrawable,
       let commandBuffer = commandQueue.makeCommandBuffer()
@@ -245,12 +367,22 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       }
     }
 
-    let passOutcome = updateEscapeFieldIfNeeded(in: commandBuffer, width: texW, height: texH)
-    let activeTexture = escapeTextures[activeTextureIndex]
-    encodeColorPass(into: commandBuffer, renderPass: renderPass, escapeTexture: activeTexture)
+    let drawResult = encodeGeometryIfNeeded(in: commandBuffer, width: texW, height: texH)
+    guard !escapeTextures.isEmpty else {
+      return
+    }
 
-    if passOutcome != .skipped {
-      let wasIncrementalPan = passOutcome == .incrementalPan
+    let activeTexture = escapeTextures[activeTextureIndex]
+    encodeColorPass(
+      into: commandBuffer,
+      renderPass: renderPass,
+      escapeTexture: activeTexture,
+      drawableSize: CGSize(width: texW, height: texH),
+      preview: drawResult.preview
+    )
+
+    if drawResult.outcome != .skipped {
+      let wasIncrementalPan = drawResult.outcome == .incrementalPan
       let startTime = CACurrentMediaTime()
       scheduleSharpeningIndicator()
       commandBuffer.addCompletedHandler { [weak self] _ in
@@ -265,7 +397,7 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     commandBuffer.commit()
   }
 
-  private func scheduleSharpeningIndicator() {
+  func scheduleSharpeningIndicator() {
     sharpeningDelayTask?.cancel()
     sharpeningDelayTask = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .milliseconds(150))
@@ -277,13 +409,21 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     }
   }
 
-  private func handleFrameCompleted(durationMs: Double, wasIncrementalPan: Bool) {
-    resolutionPolicy.recordPassDuration(durationMs, wasIncrementalPan: wasIncrementalPan)
+  func clearSharpeningIndicator() {
     sharpeningDelayTask?.cancel()
     sharpeningDelayTask = nil
     if sharpeningIndicatorVisible {
       sharpeningIndicatorVisible = false
       onSharpeningChanged?(false)
+    }
+  }
+
+  private func handleFrameCompleted(durationMs: Double, wasIncrementalPan: Bool) {
+    if !snapshot.viewport.isDeepZoom {
+      resolutionPolicy.recordPassDuration(durationMs, wasIncrementalPan: wasIncrementalPan)
+    }
+    if inFlightDeepKey == nil {
+      clearSharpeningIndicator()
     }
   }
 }

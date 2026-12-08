@@ -18,20 +18,20 @@ public enum IterationMode: String, Codable, Hashable, Sendable {
 }
 
 public struct ViewportState: Codable, Hashable, Sendable {
-  public var centerReal: DoubleFloat
-  public var centerImag: DoubleFloat
-  public var zoom: Double
+  public var centerRealBig: BigFloat
+  public var centerImagBig: BigFloat
+  public var log10Zoom: Double
 
   public static let defaultMandelbrot = ViewportState(
-    centerReal: DoubleFloat(-0.5),
-    centerImag: .zero,
-    zoom: 1.0
+    centerRealBig: BigFloat(-0.5, precisionBits: BigFloat.defaultPrecisionBits),
+    centerImagBig: .zero,
+    log10Zoom: 0.0
   )
 
   public static let defaultJulia = ViewportState(
-    centerReal: .zero,
-    centerImag: .zero,
-    zoom: 1.0
+    centerRealBig: .zero,
+    centerImagBig: .zero,
+    log10Zoom: 0.0
   )
 
   public static func defaultViewport(for kind: FractalKind) -> ViewportState {
@@ -41,10 +41,107 @@ public struct ViewportState: Codable, Hashable, Sendable {
     }
   }
 
+  public init(centerRealBig: BigFloat, centerImagBig: BigFloat, log10Zoom: Double) {
+    let clampedLog10 = FractalMath.clampLog10Zoom(log10Zoom)
+    let requiredBits = BigFloat.requiredPrecisionBits(forLog10Zoom: clampedLog10)
+    let targetBits = max(requiredBits, max(centerRealBig.precisionBits, centerImagBig.precisionBits))
+    self.log10Zoom = clampedLog10
+    self.centerRealBig = centerRealBig.clamped(to: FractalMath.coordinateRange, precisionBits: targetBits)
+      .withPrecision(bits: targetBits)
+    self.centerImagBig = centerImagBig.clamped(to: FractalMath.coordinateRange, precisionBits: targetBits)
+      .withPrecision(bits: targetBits)
+  }
+
   public init(centerReal: DoubleFloat, centerImag: DoubleFloat, zoom: Double) {
-    self.centerReal = centerReal.clamped(to: FractalMath.coordinateRange)
-    self.centerImag = centerImag.clamped(to: FractalMath.coordinateRange)
-    self.zoom = FractalMath.clampZoom(zoom)
+    let clampedZoom = FractalMath.clampZoom(zoom)
+    let log10Value = log10(clampedZoom)
+    let requiredBits = BigFloat.requiredPrecisionBits(forLog10Zoom: log10Value)
+    self.init(
+      centerRealBig: BigFloat(centerReal, precisionBits: requiredBits),
+      centerImagBig: BigFloat(centerImag, precisionBits: requiredBits),
+      log10Zoom: log10Value
+    )
+  }
+
+  public var centerReal: DoubleFloat {
+    centerRealBig.doubleFloatValue
+  }
+
+  public var centerImag: DoubleFloat {
+    centerImagBig.doubleFloatValue
+  }
+
+  public var zoom: Double {
+    if abs(log10Zoom - FractalMath.minLog10Zoom) < 1e-12 {
+      return FractalMath.minZoom
+    }
+    if log10Zoom >= 308.0 {
+      return .greatestFiniteMagnitude
+    }
+    return pow(10.0, log10Zoom)
+  }
+
+  public var isDeepZoom: Bool {
+    log10Zoom >= FractalMath.deepZoomThresholdLog10
+  }
+
+  public var usesScaledPerturbation: Bool {
+    log10Zoom >= FractalMath.scaledPerturbationThresholdLog10
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case centerRealDecimal
+    case centerImagDecimal
+    case log10Zoom
+    case centerReal
+    case centerImag
+    case zoom
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    let decodedLog10: Double
+    if let log10Value = try container.decodeIfPresent(Double.self, forKey: .log10Zoom) {
+      decodedLog10 = FractalMath.clampLog10Zoom(log10Value)
+    } else if let legacyZoom = try container.decodeIfPresent(Double.self, forKey: .zoom) {
+      decodedLog10 = FractalMath.clampLog10Zoom(log10(FractalMath.clampZoom(legacyZoom)))
+    } else {
+      decodedLog10 = 0.0
+    }
+
+    let requiredBits = BigFloat.requiredPrecisionBits(forLog10Zoom: decodedLog10)
+    let reBig: BigFloat
+    let imBig: BigFloat
+
+    let reStr = try container.decodeIfPresent(String.self, forKey: .centerRealDecimal)
+    let imStr = try container.decodeIfPresent(String.self, forKey: .centerImagDecimal)
+    let parsedRe = reStr.flatMap { BigFloat(decimalString: $0, precisionBits: requiredBits) }
+    let parsedIm = imStr.flatMap { BigFloat(decimalString: $0, precisionBits: requiredBits) }
+
+    if let parsedRe, let parsedIm {
+      reBig = parsedRe
+      imBig = parsedIm
+    } else {
+      let legacyRe = try container.decode(DoubleFloat.self, forKey: .centerReal)
+      let legacyIm = try container.decode(DoubleFloat.self, forKey: .centerImag)
+      reBig = BigFloat(legacyRe, precisionBits: requiredBits)
+      imBig = BigFloat(legacyIm, precisionBits: requiredBits)
+    }
+
+    self.init(centerRealBig: reBig, centerImagBig: imBig, log10Zoom: decodedLog10)
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    let bits = max(centerRealBig.precisionBits, centerImagBig.precisionBits)
+    let binaryDigits = Int(ceil(Double(bits) * 0.30103)) + 3
+    let digits = max(FractalMath.requiredCoordinateDecimals(forLog10Zoom: log10Zoom) + 6, binaryDigits)
+    try container.encode(centerRealBig.toDecimalString(fractionalDigits: digits), forKey: .centerRealDecimal)
+    try container.encode(centerImagBig.toDecimalString(fractionalDigits: digits), forKey: .centerImagDecimal)
+    try container.encode(log10Zoom, forKey: .log10Zoom)
+    if log10Zoom < 300.0 {
+      try container.encode(zoom, forKey: .zoom)
+    }
   }
 }
 
@@ -80,8 +177,8 @@ public struct ExplorerState: Codable, Equatable, Sendable {
   public var juliaHistory: [ViewportState]
   public var iterationMode: IterationMode
   public var manualIterations: Int
-  public var juliaReal: Double
-  public var juliaImag: Double
+  public var juliaRealBig: BigFloat
+  public var juliaImagBig: BigFloat
   public var isControlsOpen: Bool
   public var palette: PaletteSettings
 
@@ -91,6 +188,26 @@ public struct ExplorerState: Codable, Equatable, Sendable {
   public var isPaletteBarOpen: Bool
 
   public static let `default` = ExplorerState()
+
+  public var juliaReal: Double {
+    get { juliaRealBig.doubleValue }
+    set {
+      juliaRealBig = BigFloat(
+        FractalMath.clampJuliaParameter(newValue),
+        precisionBits: BigFloat.defaultPrecisionBits
+      )
+    }
+  }
+
+  public var juliaImag: Double {
+    get { juliaImagBig.doubleValue }
+    set {
+      juliaImagBig = BigFloat(
+        FractalMath.clampJuliaParameter(newValue),
+        precisionBits: BigFloat.defaultPrecisionBits
+      )
+    }
+  }
 
   public init(
     activeFractal: FractalKind = .mandelbrot,
@@ -102,6 +219,8 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     manualIterations: Int = 256,
     juliaReal: Double = JuliaPreset.defaultPreset.real,
     juliaImag: Double = JuliaPreset.defaultPreset.imag,
+    juliaRealBig: BigFloat? = nil,
+    juliaImagBig: BigFloat? = nil,
     isControlsOpen: Bool = false,
     palette: PaletteSettings = .default,
     isPureCanvas: Bool = false,
@@ -115,8 +234,22 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     self.juliaHistory = Array(juliaHistory.suffix(FractalMath.maxHistoryEntries))
     self.iterationMode = iterationMode
     self.manualIterations = FractalMath.clampManualIterations(manualIterations)
-    self.juliaReal = FractalMath.clampJuliaParameter(juliaReal)
-    self.juliaImag = FractalMath.clampJuliaParameter(juliaImag)
+    if let reBig = juliaRealBig {
+      self.juliaRealBig = reBig.clamped(to: FractalMath.juliaParameterRange)
+    } else {
+      self.juliaRealBig = BigFloat(
+        FractalMath.clampJuliaParameter(juliaReal),
+        precisionBits: BigFloat.defaultPrecisionBits
+      )
+    }
+    if let imBig = juliaImagBig {
+      self.juliaImagBig = imBig.clamped(to: FractalMath.juliaParameterRange)
+    } else {
+      self.juliaImagBig = BigFloat(
+        FractalMath.clampJuliaParameter(juliaImag),
+        precisionBits: BigFloat.defaultPrecisionBits
+      )
+    }
     self.isControlsOpen = isControlsOpen
     self.palette = palette
     self.isPureCanvas = isPureCanvas
@@ -162,7 +295,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
   public var activeIterations: Int {
     switch iterationMode {
     case .auto:
-      FractalMath.computeAutoIterations(zoom: activeViewport.zoom)
+      FractalMath.computeAutoIterations(log10Zoom: activeViewport.log10Zoom)
     case .manual:
       manualIterations
     }
@@ -184,6 +317,8 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     case manualIterations
     case juliaReal
     case juliaImag
+    case juliaRealDecimal
+    case juliaImagDecimal
     case isControlsOpen
     case palette
   }
@@ -197,10 +332,18 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     let juliaHistory = try container.decode([ViewportState].self, forKey: .juliaHistory)
     let iterationMode = try container.decode(IterationMode.self, forKey: .iterationMode)
     let manualIterations = try container.decode(Int.self, forKey: .manualIterations)
-    let juliaReal = try container.decode(Double.self, forKey: .juliaReal)
-    let juliaImag = try container.decode(Double.self, forKey: .juliaImag)
     let isControlsOpen = try container.decode(Bool.self, forKey: .isControlsOpen)
     let palette = try container.decodeIfPresent(PaletteSettings.self, forKey: .palette) ?? .default
+
+    let juliaReStr = try container.decodeIfPresent(String.self, forKey: .juliaRealDecimal)
+    let juliaImStr = try container.decodeIfPresent(String.self, forKey: .juliaImagDecimal)
+    let maxDigits = max(juliaReStr?.count ?? 0, juliaImStr?.count ?? 0)
+    let juliaBits = max(BigFloat.defaultPrecisionBits, ((Int(ceil(Double(maxDigits) * 3.33)) + 127) / 64) * 64)
+
+    let parsedReBig = juliaReStr.flatMap { BigFloat(decimalString: $0, precisionBits: juliaBits) }
+    let parsedImBig = juliaImStr.flatMap { BigFloat(decimalString: $0, precisionBits: juliaBits) }
+    let legacyRe = try container.decodeIfPresent(Double.self, forKey: .juliaReal) ?? JuliaPreset.defaultPreset.real
+    let legacyIm = try container.decodeIfPresent(Double.self, forKey: .juliaImag) ?? JuliaPreset.defaultPreset.imag
 
     self.init(
       activeFractal: activeFractal,
@@ -210,13 +353,34 @@ public struct ExplorerState: Codable, Equatable, Sendable {
       juliaHistory: juliaHistory,
       iterationMode: iterationMode,
       manualIterations: manualIterations,
-      juliaReal: juliaReal,
-      juliaImag: juliaImag,
+      juliaReal: legacyRe,
+      juliaImag: legacyIm,
+      juliaRealBig: parsedReBig,
+      juliaImagBig: parsedImBig,
       isControlsOpen: isControlsOpen,
       palette: palette,
       isPureCanvas: false,
       isCyclingPalette: false,
       isPaletteBarOpen: false
     )
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(activeFractal, forKey: .activeFractal)
+    try container.encode(mandelbrotView, forKey: .mandelbrotView)
+    try container.encode(juliaView, forKey: .juliaView)
+    try container.encode(mandelbrotHistory, forKey: .mandelbrotHistory)
+    try container.encode(juliaHistory, forKey: .juliaHistory)
+    try container.encode(iterationMode, forKey: .iterationMode)
+    try container.encode(manualIterations, forKey: .manualIterations)
+    try container.encode(juliaReal, forKey: .juliaReal)
+    try container.encode(juliaImag, forKey: .juliaImag)
+    let bits = max(juliaRealBig.precisionBits, juliaImagBig.precisionBits)
+    let digits = Int(ceil(Double(bits) * 0.30103)) + 3
+    try container.encode(juliaRealBig.toDecimalString(fractionalDigits: digits), forKey: .juliaRealDecimal)
+    try container.encode(juliaImagBig.toDecimalString(fractionalDigits: digits), forKey: .juliaImagDecimal)
+    try container.encode(isControlsOpen, forKey: .isControlsOpen)
+    try container.encode(palette, forKey: .palette)
   }
 }

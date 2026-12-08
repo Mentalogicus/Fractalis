@@ -119,17 +119,6 @@ struct ExplorerScreen: View {
       let isWideLayout = proxy.size.width >= 560 || isCompactHeight
 
       ZStack {
-        VStack {
-          if viewModel.isZoomLimitToastVisible {
-            ZoomLimitToast()
-              .padding(.top, DesignTokens.Spacing.sm)
-              .padding(.horizontal, DesignTokens.Spacing.md)
-              .transition(.opacity.combined(with: .move(edge: .top)))
-          }
-          Spacer(minLength: 0)
-        }
-        .animation(.easeInOut(duration: 0.2), value: viewModel.isZoomLimitToastVisible)
-
         VStack(spacing: DesignTokens.Spacing.sm) {
           Spacer(minLength: 0)
 
@@ -137,7 +126,8 @@ struct ExplorerScreen: View {
             HStack(alignment: .bottom, spacing: DesignTokens.Spacing.md) {
               ZoomReadout(
                 formattedZoom: viewModel.formattedZoom,
-                isSharpening: viewModel.isSharpening
+                isSharpening: viewModel.isSharpening,
+                deepRenderProgress: viewModel.deepRenderProgress
               )
 
               Spacer(minLength: 0)
@@ -170,7 +160,8 @@ struct ExplorerScreen: View {
             HStack(alignment: .center) {
               ZoomReadout(
                 formattedZoom: viewModel.formattedZoom,
-                isSharpening: viewModel.isSharpening
+                isSharpening: viewModel.isSharpening,
+                deepRenderProgress: viewModel.deepRenderProgress
               )
               Spacer(minLength: 0)
               PaletteToggleButton(isOpen: viewModel.state.isPaletteBarOpen) {
@@ -258,12 +249,17 @@ struct ControlsToggleButton: View {
 struct ZoomReadout: View {
   let formattedZoom: String
   let isSharpening: Bool
+  let deepRenderProgress: Double?
 
   @State private var isPulsing = false
 
+  private var showsDot: Bool {
+    isSharpening || deepRenderProgress != nil
+  }
+
   var body: some View {
     HStack(spacing: DesignTokens.Spacing.sm) {
-      if isSharpening {
+      if showsDot {
         Circle()
           .fill(DesignTokens.Colors.primary)
           .frame(width: 8, height: 8)
@@ -282,27 +278,19 @@ struct ZoomReadout: View {
       Text(formattedZoom)
         .font(DesignTokens.Typography.numeric)
         .monospacedDigit()
+
+      if let progress = deepRenderProgress {
+        Text("\(Int((min(max(progress, 0.0), 1.0) * 100.0).rounded()))%")
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+          .transition(.opacity)
+      }
     }
     .padding(.horizontal, DesignTokens.Spacing.md)
     .padding(.vertical, DesignTokens.Spacing.sm)
     .glassEffect(.regular, in: .capsule)
-  }
-}
-
-struct ZoomLimitToast: View {
-  var body: some View {
-    HStack(spacing: DesignTokens.Spacing.sm) {
-      Circle()
-        .fill(DesignTokens.Colors.primary)
-        .frame(width: 8, height: 8)
-
-      Text("Maximum zoom for this version reached — deep zoom coming soon.")
-        .font(DesignTokens.Typography.caption)
-        .multilineTextAlignment(.center)
-    }
-    .padding(.horizontal, DesignTokens.Spacing.md)
-    .padding(.vertical, DesignTokens.Spacing.sm)
-    .glassEffect(.regular, in: .capsule)
+    .animation(.easeInOut(duration: 0.2), value: deepRenderProgress != nil)
   }
 }
 

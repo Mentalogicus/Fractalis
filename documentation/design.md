@@ -47,7 +47,7 @@ Provides 8 built-in cyclic colour palettes with smooth or banded colouring, inte
 
 ### Deep zoom engine
 
-Removes the standard 64-bit `double` zoom ceiling (around $10^{13}\times$) by combining arbitrary-precision big-number arithmetic on the CPU with perturbation rendering on the GPU, enabling fast, virtually unlimited deep zoom ($10^{100}\times$, $10^{1000}\times$, and beyond). Specification: not yet specified.
+Removes the standard 64-bit `double` zoom ceiling (around $10^{12}\times$) for both Mandelbrot and Julia sets by combining arbitrary-precision `BigFloat` reference orbits on the CPU with exponent-scaled perturbation rendering (and single-pass Zhuoran rebasing) on the GPU, enabling fast, virtually unlimited deep zoom ($10^{100}\times$, $10^{1000}\times$, and beyond). Specification: `specifications/deep-zoom-engine.md`.
 
 ### Mandelbrot to Julia mode
 
