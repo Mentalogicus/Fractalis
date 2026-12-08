@@ -223,4 +223,31 @@ struct PanTilePlanTests {
     )
     #expect(badScale.isFullRedraw)
   }
+
+  @Test("AdaptiveResolutionPolicy preserves full resolution on pan and latches 0.5x during zoom")
+  func adaptiveResolutionPreventsPanCacheThrash() {
+    var policy = AdaptiveResolutionPolicy()
+
+    // Heavy deep-zoom full frame (e.g. 2.9e10x, 2,082 iterations) took 35 ms
+    policy.recordPassDuration(35.0, wasIncrementalPan: false)
+    #expect(policy.lastFullPassDurationMs == 35.0)
+
+    // Starting a pure pan must NOT drop to 0.5x (which would discard the escape cache!)
+    #expect(policy.update(isInteracting: true, isPurePan: true) == false)
+
+    // Fast incremental pan frames do not overwrite the full-pass baseline
+    policy.recordPassDuration(1.2, wasIncrementalPan: true)
+    #expect(policy.lastFullPassDurationMs == 35.0)
+
+    // Starting a pinch-zoom drops to 0.5x once
+    #expect(policy.update(isInteracting: true, isPurePan: false) == true)
+
+    // Even when the 0.5x zoom frame finishes quickly (10 ms < 16 ms), it stays latched at 0.5x
+    // until the gesture ends instead of oscillating 0.5x <-> 1.0x mid-gesture!
+    policy.recordPassDuration(10.0, wasIncrementalPan: false)
+    #expect(policy.update(isInteracting: true, isPurePan: false) == true)
+
+    // Lifting fingers immediately restores full 1.0x native Retina resolution
+    #expect(policy.update(isInteracting: false, isPurePan: false) == false)
+  }
 }

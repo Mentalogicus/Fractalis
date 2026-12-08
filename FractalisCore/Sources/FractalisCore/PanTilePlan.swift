@@ -195,3 +195,29 @@ public struct PanTilePlan: Equatable, Sendable {
     )
   }
 }
+
+/// Manages `0.5x` interactive downscaling with gesture latching so pure pans never discard
+/// the cached escape-time textures and zoom gestures never oscillate between `0.5x` and `1.0x`.
+public struct AdaptiveResolutionPolicy: Equatable, Sendable {
+  public static let thresholdMs: Double = 16.0
+
+  public private(set) var isUsingHalfResolution = false
+  public private(set) var lastFullPassDurationMs = 0.0
+
+  public init() {}
+
+  public mutating func recordPassDuration(_ durationMs: Double, wasIncrementalPan: Bool) {
+    guard !wasIncrementalPan, durationMs.isFinite, durationMs >= 0 else { return }
+    lastFullPassDurationMs = durationMs
+  }
+
+  @discardableResult
+  public mutating func update(isInteracting: Bool, isPurePan: Bool) -> Bool {
+    if !isInteracting {
+      isUsingHalfResolution = false
+    } else if !isUsingHalfResolution && !isPurePan && lastFullPassDurationMs > Self.thresholdMs {
+      isUsingHalfResolution = true
+    }
+    return isUsingHalfResolution
+  }
+}

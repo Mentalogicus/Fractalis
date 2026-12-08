@@ -75,6 +75,12 @@ struct EscapePassParameters {
   var scale: Double
 }
 
+enum EscapePassOutcome {
+  case skipped
+  case incrementalPan
+  case fullRedraw
+}
+
 @MainActor
 final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   let device: MTLDevice
@@ -91,8 +97,7 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   var activeTextureIndex = 0
   var cachedEscapeKey: EscapeCacheKey?
 
-  private var lastFrameDurationMs: Double = 0
-  private var isUsingHalfResolution = false
+  private var resolutionPolicy = AdaptiveResolutionPolicy()
   private var sharpeningIndicatorVisible = false
   private var sharpeningDelayTask: Task<Void, Never>?
   private var lastCycleTimestamp: CFTimeInterval?
@@ -138,17 +143,22 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   }
 
   func updateSnapshot(_ next: RenderSnapshot, in view: MTKView) {
-    let wasInteracting = snapshot.isInteracting
     let wasCycling = snapshot.isCyclingPalette
     snapshot = next
 
-    // Render at 0.5x during active motion if the previous escape pass exceeded 16 ms;
-    // immediately restore full native Retina resolution when motion settles.
-    let shouldDropResolution = next.isInteracting && lastFrameDurationMs > 16.0
-    if shouldDropResolution != isUsingHalfResolution || (wasInteracting && !next.isInteracting) {
-      isUsingHalfResolution = shouldDropResolution
+    let isPurePan: Bool
+    if let cached = cachedEscapeKey {
+      isPurePan =
+        cached.fractal == next.fractal
+        && cached.zoom == next.viewport.zoom
+        && cached.maxIterations == next.maxIterations
+        && cached.juliaReal == next.juliaReal
+        && cached.juliaImag == next.juliaImag
+    } else {
+      isPurePan = false
     }
 
+    resolutionPolicy.update(isInteracting: next.isInteracting, isPurePan: isPurePan)
     applyResolutionScale(to: view)
 
     if next.isCyclingPalette != wasCycling {
@@ -178,7 +188,7 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
 
   func applyResolutionScale(to view: MTKView) {
     guard view.bounds.width > 0, view.bounds.height > 0 else { return }
-    let factor: CGFloat = isUsingHalfResolution ? 0.5 : 1.0
+    let factor: CGFloat = resolutionPolicy.isUsingHalfResolution ? 0.5 : 1.0
     #if os(iOS)
       let rawScale = view.traitCollection.displayScale
       let nativeScale = rawScale > 0 ? rawScale : 3.0
@@ -235,17 +245,18 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       }
     }
 
-    let ranEscapePass = updateEscapeFieldIfNeeded(in: commandBuffer, width: texW, height: texH)
+    let passOutcome = updateEscapeFieldIfNeeded(in: commandBuffer, width: texW, height: texH)
     let activeTexture = escapeTextures[activeTextureIndex]
     encodeColorPass(into: commandBuffer, renderPass: renderPass, escapeTexture: activeTexture)
 
-    if ranEscapePass {
+    if passOutcome != .skipped {
+      let wasIncrementalPan = passOutcome == .incrementalPan
       let startTime = CACurrentMediaTime()
       scheduleSharpeningIndicator()
       commandBuffer.addCompletedHandler { [weak self] _ in
         let durationMs = (CACurrentMediaTime() - startTime) * 1000.0
         Task { @MainActor [weak self] in
-          self?.handleFrameCompleted(durationMs: durationMs)
+          self?.handleFrameCompleted(durationMs: durationMs, wasIncrementalPan: wasIncrementalPan)
         }
       }
     }
@@ -266,8 +277,8 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     }
   }
 
-  private func handleFrameCompleted(durationMs: Double) {
-    lastFrameDurationMs = durationMs
+  private func handleFrameCompleted(durationMs: Double, wasIncrementalPan: Bool) {
+    resolutionPolicy.recordPassDuration(durationMs, wasIncrementalPan: wasIncrementalPan)
     sharpeningDelayTask?.cancel()
     sharpeningDelayTask = nil
     if sharpeningIndicatorVisible {

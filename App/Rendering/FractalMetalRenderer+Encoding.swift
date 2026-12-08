@@ -7,7 +7,7 @@ extension FractalMetalRenderer {
     in commandBuffer: MTLCommandBuffer,
     width: Int,
     height: Int
-  ) -> Bool {
+  ) -> EscapePassOutcome {
     let targetKey = EscapeCacheKey(
       fractal: snapshot.fractal,
       centerReal: snapshot.viewport.centerReal,
@@ -37,11 +37,11 @@ extension FractalMetalRenderer {
         )
       )
       if plan.isNoOp {
-        return false
+        return .skipped
       }
       if let copy = plan.blitCopy {
         applyIncrementalPan(in: commandBuffer, copy: copy, plan: plan, targetKey: targetKey, scale: scale)
-        return true
+        return .incrementalPan
       }
     }
 
@@ -53,7 +53,7 @@ extension FractalMetalRenderer {
     )
     encodeEscapePass(into: commandBuffer, target: target, params: params, scissorRects: nil)
     cachedEscapeKey = targetKey
-    return true
+    return .fullRedraw
   }
 
   private func applyIncrementalPan(
