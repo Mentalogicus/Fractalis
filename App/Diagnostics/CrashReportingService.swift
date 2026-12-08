@@ -113,8 +113,14 @@ final class CrashReportingService {
   private static func detectEnvironment(bundle: Bundle) -> CrashEnvironment {
     #if DEBUG
       return .debug
+    #elseif os(iOS)
+      if bundle.path(forResource: "embedded", ofType: "mobileprovision") != nil {
+        return .testflight
+      }
+      return .production
     #else
-      if bundle.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" {
+      let profileURL = bundle.bundleURL.appendingPathComponent("Contents/embedded.provisionprofile")
+      if FileManager.default.fileExists(atPath: profileURL.path) {
         return .testflight
       }
       return .production
