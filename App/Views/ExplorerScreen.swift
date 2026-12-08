@@ -142,7 +142,7 @@ struct ExplorerScreen: View {
                   viewModel: viewModel,
                   usesSideBySideSliders: isCompactHeight
                 )
-                .frame(maxWidth: isCompactHeight ? 580 : 440)
+                .frame(maxWidth: isCompactHeight ? 620 : 440)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
               }
 
@@ -373,7 +373,6 @@ struct JuliaOverlayBar: View {
           label: "cₓ",
           formattedValue: viewModel.formattedJuliaReal,
           value: realBinding,
-          valueWidth: 66,
           onEditingChanged: { editing in
             viewModel.setJuliaReal(viewModel.state.juliaReal, isEditing: editing)
           }
@@ -383,7 +382,6 @@ struct JuliaOverlayBar: View {
           label: "cᵧ",
           formattedValue: viewModel.formattedJuliaImag,
           value: imagBinding,
-          valueWidth: 66,
           onEditingChanged: { editing in
             viewModel.setJuliaImag(viewModel.state.juliaImag, isEditing: editing)
           }
@@ -395,7 +393,6 @@ struct JuliaOverlayBar: View {
           label: "cₓ",
           formattedValue: viewModel.formattedJuliaReal,
           value: realBinding,
-          valueWidth: 74,
           onEditingChanged: { editing in
             viewModel.setJuliaReal(viewModel.state.juliaReal, isEditing: editing)
           }
@@ -405,7 +402,6 @@ struct JuliaOverlayBar: View {
           label: "cᵧ",
           formattedValue: viewModel.formattedJuliaImag,
           value: imagBinding,
-          valueWidth: 74,
           onEditingChanged: { editing in
             viewModel.setJuliaImag(viewModel.state.juliaImag, isEditing: editing)
           }
@@ -418,7 +414,6 @@ struct JuliaOverlayBar: View {
     label: String,
     formattedValue: String,
     value: Binding<Double>,
-    valueWidth: CGFloat,
     onEditingChanged: @escaping (Bool) -> Void
   ) -> some View {
     HStack(spacing: DesignTokens.Spacing.sm) {
@@ -435,11 +430,21 @@ struct JuliaOverlayBar: View {
       )
       .tint(DesignTokens.Colors.primary)
 
-      Text(formattedValue)
-        .font(DesignTokens.Typography.numeric)
-        .monospacedDigit()
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
-        .frame(width: valueWidth, alignment: .trailing)
+      ZStack(alignment: .trailing) {
+        Text("-0.000000")
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+          .lineLimit(1)
+          .hidden()
+          .accessibilityHidden(true)
+
+        Text(formattedValue)
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+          .lineLimit(1)
+          .foregroundStyle(DesignTokens.Colors.textPrimary)
+      }
+      .fixedSize()
     }
   }
 }
