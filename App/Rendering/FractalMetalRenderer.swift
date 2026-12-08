@@ -176,6 +176,7 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   var deepCancelFlag: AtomicCancelFlag?
   var inFlightDeepKey: EscapeCacheKey?
   var readyDeepOrbit: ReadyDeepOrbit?
+  var cachedDeepOrbit: ReferenceOrbit?
   var deepGeneration: UInt64 = 0
   var refOrbitBuffer: MTLBuffer?
 

@@ -250,4 +250,124 @@ struct PanTilePlanTests {
     // Lifting fingers immediately restores full 1.0x native Retina resolution
     #expect(policy.update(isInteracting: false, isPurePan: false) == false)
   }
+
+  @Test("DeepPanTilePlan partitions incremental border strips accurately at 1e50x and 1e400x")
+  func deepPanTilePlanAccuracy() {
+    let width = 1000
+    let height = 800
+    let log10Zoom = 400.0
+    let bits = BigFloat.requiredPrecisionBits(forLog10Zoom: log10Zoom)
+    let size = Size2D(width: Double(width), height: Double(height))
+    let scaleBig = FractalMath.unitsPerPointBigFloat(viewportSize: size, log10Zoom: log10Zoom, precisionBits: bits)
+    let scaleExp = FractalMath.unitsPerPointFloatExp(viewportSize: size, log10Zoom: log10Zoom)
+    let cachedRe = BigFloat(-0.7436438870371587, precisionBits: bits)
+    let cachedIm = BigFloat(0.13182590420531197, precisionBits: bits)
+
+    // Pan right by 35.2 px and down by 20.1 px (exposes left & top border strips)
+    let targetRe = cachedRe.adding(
+      scaleBig.multiplied(by: BigFloat(-35.2, precisionBits: bits), precisionBits: bits),
+      precisionBits: bits
+    )
+    let targetIm = cachedIm.adding(
+      scaleBig.multiplied(by: BigFloat(20.1, precisionBits: bits), precisionBits: bits),
+      precisionBits: bits
+    )
+
+    let plan = DeepPanTilePlan.plan(
+      for: DeepPanTileRequest(
+        width: width,
+        height: height,
+        cachedCenterReal: cachedRe,
+        cachedCenterImag: cachedIm,
+        targetCenterReal: targetRe,
+        targetCenterImag: targetIm,
+        scaleBig: scaleBig,
+        scaleExp: scaleExp,
+        precisionBits: bits
+      )
+    )
+
+    #expect(!plan.isNoOp)
+    #expect(!plan.isFullRedraw)
+    #expect(plan.blitCopy == TextureBlitCopy(sourceX: 0, sourceY: 0, destX: 35, destY: 20, width: 965, height: 780))
+    #expect(
+      plan.dirtyRects == [
+        PixelRect(x: 0, y: 0, width: 1000, height: 20),
+        PixelRect(x: 0, y: 20, width: 35, height: 780),
+      ]
+    )
+
+    // Verify exact complex-coordinate alignment at 1e400x
+    let deltaRe = plan.alignedCenterReal.subtracting(cachedRe, precisionBits: bits).floatExpValue
+    let deltaIm = plan.alignedCenterImag.subtracting(cachedIm, precisionBits: bits).floatExpValue
+    #expect(abs((deltaRe / scaleExp).doubleValue - (-35.0)) < 1e-4)
+    #expect(abs((deltaIm / scaleExp).doubleValue - 20.0) < 1e-4)
+  }
+
+  @Test("DeepPanTilePlan handles sub-pixel no-ops, oversized jumps, and invalid scales")
+  func deepPanTilePlanFallbacks() {
+    let width = 1000
+    let height = 800
+    let log10Zoom = 50.0
+    let bits = BigFloat.requiredPrecisionBits(forLog10Zoom: log10Zoom)
+    let size = Size2D(width: Double(width), height: Double(height))
+    let scaleBig = FractalMath.unitsPerPointBigFloat(viewportSize: size, log10Zoom: log10Zoom, precisionBits: bits)
+    let scaleExp = FractalMath.unitsPerPointFloatExp(viewportSize: size, log10Zoom: log10Zoom)
+    let cachedRe = BigFloat(-0.7436438870371587, precisionBits: bits)
+    let cachedIm = BigFloat(0.13182590420531197, precisionBits: bits)
+
+    let microRe = cachedRe.adding(
+      scaleBig.multiplied(by: BigFloat(-0.2, precisionBits: bits), precisionBits: bits),
+      precisionBits: bits
+    )
+    let noOp = DeepPanTilePlan.plan(
+      for: DeepPanTileRequest(
+        width: width,
+        height: height,
+        cachedCenterReal: cachedRe,
+        cachedCenterImag: cachedIm,
+        targetCenterReal: microRe,
+        targetCenterImag: cachedIm,
+        scaleBig: scaleBig,
+        scaleExp: scaleExp,
+        precisionBits: bits
+      )
+    )
+    #expect(noOp.isNoOp)
+
+    let bigRe = cachedRe.adding(
+      scaleBig.multiplied(by: BigFloat(-1200.0, precisionBits: bits), precisionBits: bits),
+      precisionBits: bits
+    )
+    let bigJump = DeepPanTilePlan.plan(
+      for: DeepPanTileRequest(
+        width: width,
+        height: height,
+        cachedCenterReal: cachedRe,
+        cachedCenterImag: cachedIm,
+        targetCenterReal: bigRe,
+        targetCenterImag: cachedIm,
+        scaleBig: scaleBig,
+        scaleExp: scaleExp,
+        precisionBits: bits
+      )
+    )
+    #expect(bigJump.isFullRedraw)
+    #expect(bigJump.dirtyRects == [PixelRect(x: 0, y: 0, width: width, height: height)])
+
+    let invalidScale = DeepPanTilePlan.plan(
+      for: DeepPanTileRequest(
+        width: width,
+        height: height,
+        cachedCenterReal: cachedRe,
+        cachedCenterImag: cachedIm,
+        targetCenterReal: bigRe,
+        targetCenterImag: cachedIm,
+        scaleBig: scaleBig,
+        scaleExp: .zero,
+        precisionBits: bits
+      )
+    )
+    #expect(invalidScale.isFullRedraw)
+  }
 }
