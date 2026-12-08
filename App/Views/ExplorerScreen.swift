@@ -97,6 +97,10 @@ struct ExplorerScreen: View {
     }
   }
 
+  private var showsJuliaOverlay: Bool {
+    viewModel.state.activeFractal == .julia && !viewModel.state.isControlsOpen
+  }
+
   private var canvasOverlays: some View {
     ZStack {
       VStack {
@@ -110,8 +114,9 @@ struct ExplorerScreen: View {
       }
       .animation(.easeInOut(duration: 0.2), value: viewModel.isZoomLimitToastVisible)
 
-      VStack {
+      VStack(spacing: DesignTokens.Spacing.sm) {
         Spacer(minLength: 0)
+
         HStack {
           ZoomReadout(
             formattedZoom: viewModel.formattedZoom,
@@ -119,9 +124,17 @@ struct ExplorerScreen: View {
           )
           Spacer(minLength: 0)
         }
-        .padding(.leading, DesignTokens.Spacing.md)
-        .padding(.bottom, DesignTokens.Spacing.md)
+        .padding(.horizontal, DesignTokens.Spacing.md)
+
+        if showsJuliaOverlay {
+          JuliaOverlayBar(viewModel: viewModel)
+            .frame(maxWidth: 460)
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
       }
+      .padding(.bottom, DesignTokens.Spacing.md)
+      .animation(.easeInOut(duration: 0.2), value: showsJuliaOverlay)
     }
   }
 }
@@ -210,6 +223,90 @@ struct ZoomReadout: View {
     .padding(.horizontal, DesignTokens.Spacing.md)
     .padding(.vertical, DesignTokens.Spacing.sm)
     .glassEffect(.regular, in: .capsule)
+  }
+}
+
+struct JuliaOverlayBar: View {
+  let viewModel: ExplorerViewModel
+
+  private var realBinding: Binding<Double> {
+    Binding(
+      get: { viewModel.state.juliaReal },
+      set: { viewModel.setJuliaReal($0, isEditing: true) }
+    )
+  }
+
+  private var imagBinding: Binding<Double> {
+    Binding(
+      get: { viewModel.state.juliaImag },
+      set: { viewModel.setJuliaImag($0, isEditing: true) }
+    )
+  }
+
+  var body: some View {
+    VStack(spacing: DesignTokens.Spacing.sm) {
+      JuliaPresetPicker(
+        activePreset: viewModel.state.matchingJuliaPreset,
+        onSelect: { preset in
+          viewModel.selectJuliaPreset(preset)
+        }
+      )
+
+      VStack(spacing: DesignTokens.Spacing.xs) {
+        compactSliderRow(
+          label: "cₓ",
+          formattedValue: viewModel.formattedJuliaReal,
+          value: realBinding,
+          onEditingChanged: { editing in
+            viewModel.setJuliaReal(viewModel.state.juliaReal, isEditing: editing)
+          }
+        )
+
+        compactSliderRow(
+          label: "cᵧ",
+          formattedValue: viewModel.formattedJuliaImag,
+          value: imagBinding,
+          onEditingChanged: { editing in
+            viewModel.setJuliaImag(viewModel.state.juliaImag, isEditing: editing)
+          }
+        )
+      }
+      .padding(.horizontal, DesignTokens.Spacing.md)
+    }
+    .padding(.vertical, DesignTokens.Spacing.md)
+    .background(
+      RoundedRectangle(cornerRadius: 24, style: .continuous)
+        .fill(DesignTokens.Colors.background.opacity(0.68))
+    )
+    .glassEffect(.regular, in: .rect(cornerRadius: 24))
+  }
+
+  private func compactSliderRow(
+    label: String,
+    formattedValue: String,
+    value: Binding<Double>,
+    onEditingChanged: @escaping (Bool) -> Void
+  ) -> some View {
+    HStack(spacing: DesignTokens.Spacing.sm) {
+      Text(label)
+        .font(DesignTokens.Typography.caption.weight(.semibold))
+        .foregroundStyle(DesignTokens.Colors.textSecondary)
+        .frame(width: 22, alignment: .leading)
+
+      Slider(
+        value: value,
+        in: FractalMath.juliaParameterRange,
+        step: 0.001,
+        onEditingChanged: onEditingChanged
+      )
+      .tint(DesignTokens.Colors.primary)
+
+      Text(formattedValue)
+        .font(DesignTokens.Typography.numeric)
+        .monospacedDigit()
+        .foregroundStyle(DesignTokens.Colors.textPrimary)
+        .frame(width: 74, alignment: .trailing)
+    }
   }
 }
 
