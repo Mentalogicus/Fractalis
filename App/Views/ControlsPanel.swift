@@ -52,6 +52,9 @@ struct ControlsPanel: View {
         .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
     }
     .formStyle(.grouped)
+    #if os(iOS)
+      .listSectionSpacing(.compact)
+    #endif
     .scrollContentBackground(.hidden)
   }
 }

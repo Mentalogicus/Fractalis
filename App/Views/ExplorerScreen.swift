@@ -51,7 +51,7 @@ struct ExplorerScreen: View {
           set: { viewModel.setControlsOpen($0) }
         )
       ) {
-        let defaultDetent = PresentationDetent.fraction(0.64)
+        let defaultDetent = PresentationDetent.height(550)
         ControlsPanel(viewModel: viewModel, showsCloseButton: true)
           .presentationDetents([defaultDetent, .large])
           .presentationDragIndicator(.visible)
