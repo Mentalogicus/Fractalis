@@ -123,6 +123,10 @@ final class ExplorerViewModel {
   func updateViewportSize(_ size: Size2D) {
     guard size.width > 0, size.height > 0 else { return }
     viewportSize = size
+    if engine.state.isMandelbrotToJuliaActive {
+      engine.clampLinkedJuliaPointIfNeeded(viewportSize: size)
+      state = engine.state
+    }
   }
 
   func switchFractal(to kind: FractalKind) {
@@ -184,12 +188,16 @@ final class ExplorerViewModel {
 
   func stepBack() {
     cancelZoomAnimation()
-    apply(engine.stepBack())
+    let result = engine.stepBack()
+    engine.clampLinkedJuliaPointIfNeeded(viewportSize: viewportSize)
+    apply(result)
   }
 
   func resetView() {
     cancelZoomAnimation()
-    apply(engine.resetView())
+    let result = engine.resetView()
+    engine.clampLinkedJuliaPointIfNeeded(viewportSize: viewportSize)
+    apply(result)
   }
 
   func setAutoIterations(_ isAuto: Bool) {
@@ -240,6 +248,7 @@ final class ExplorerViewModel {
     }
 
     cancelZoomAnimation()
+    engine.clampLinkedJuliaPointIfNeeded(viewportSize: viewportSize)
     state = engine.state
     persistState()
     showCoordinatesBadge(.pasted, durationMs: 1500)
@@ -358,5 +367,53 @@ final class ExplorerViewModel {
   private func cancelZoomAnimation() {
     zoomAnimationTask?.cancel()
     zoomAnimationTask = nil
+  }
+}
+
+extension ExplorerViewModel {
+  var linkedJuliaSnapshot: LinkedJuliaSnapshot {
+    LinkedJuliaSnapshot(
+      juliaRealBig: state.linkedJuliaRealBig,
+      juliaImagBig: state.linkedJuliaImagBig,
+      palette: state.palette,
+      isCyclingPalette: state.isCyclingPalette
+    )
+  }
+
+  var formattedLinkedJuliaC: String {
+    FractalMath.formatCompactComplex(real: state.linkedJuliaReal, imag: state.linkedJuliaImag)
+  }
+
+  func linkedReticleScreenPoint(in canvasSize: Size2D) -> Point2D {
+    FractalMath.complexToScreenPoint(
+      point: ComplexBigPoint(real: state.linkedJuliaRealBig, imag: state.linkedJuliaImagBig),
+      viewportSize: canvasSize,
+      viewport: state.mandelbrotView
+    )
+  }
+
+  func toggleMandelbrotToJulia() {
+    apply(engine.toggleMandelbrotToJulia(viewportSize: viewportSize), persist: false)
+  }
+
+  func setMandelbrotToJuliaActive(_ isActive: Bool) {
+    apply(engine.setMandelbrotToJuliaActive(isActive, viewportSize: viewportSize), persist: false)
+  }
+
+  func setLinkedJuliaPoint(at point: Point2D, viewportSize: Size2D) {
+    apply(engine.setLinkedJuliaPoint(at: point, viewportSize: viewportSize), persist: false)
+  }
+
+  func openLinkedJuliaFullScreen() {
+    cancelZoomAnimation()
+    apply(engine.openLinkedJuliaFullScreen())
+  }
+
+  func handleCanvasSingleTap(at point: Point2D, viewportSize: Size2D) {
+    if state.isMandelbrotToJuliaActive && state.activeFractal == .mandelbrot {
+      setLinkedJuliaPoint(at: point, viewportSize: viewportSize)
+    } else {
+      togglePureCanvas()
+    }
   }
 }

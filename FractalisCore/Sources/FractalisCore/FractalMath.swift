@@ -30,6 +30,16 @@ public struct ComplexPoint: Equatable, Sendable {
   }
 }
 
+public struct ComplexBigPoint: Equatable, Sendable {
+  public var real: BigFloat
+  public var imag: BigFloat
+
+  public init(real: BigFloat, imag: BigFloat) {
+    self.real = real
+    self.imag = imag
+  }
+}
+
 public struct RGBColor: Hashable, Sendable {
   public var r: Double
   public var g: Double
@@ -155,6 +165,88 @@ public enum FractalMath {
     let real = viewport.centerReal.doubleValue + (point.x - viewportSize.width * 0.5) * scale
     let imag = viewport.centerImag.doubleValue - (point.y - viewportSize.height * 0.5) * scale
     return ComplexPoint(real: real, imag: imag)
+  }
+
+  /// Converts a screen-space point into full arbitrary-precision complex coordinates.
+  public static func screenToComplexBigFloat(
+    point: Point2D,
+    viewportSize: Size2D,
+    viewport: ViewportState
+  ) -> ComplexBigPoint {
+    let bits = BigFloat.requiredPrecisionBits(forLog10Zoom: viewport.log10Zoom)
+    let scale = unitsPerPointBigFloat(
+      viewportSize: viewportSize,
+      log10Zoom: viewport.log10Zoom,
+      precisionBits: bits
+    )
+    let dx = BigFloat(point.x - viewportSize.width * 0.5, precisionBits: bits)
+    let dy = BigFloat(viewportSize.height * 0.5 - point.y, precisionBits: bits)
+    let real = viewport.centerRealBig
+      .adding(dx.multiplied(by: scale, precisionBits: bits), precisionBits: bits)
+      .clamped(to: coordinateRange, precisionBits: bits)
+    let imag = viewport.centerImagBig
+      .adding(dy.multiplied(by: scale, precisionBits: bits), precisionBits: bits)
+      .clamped(to: coordinateRange, precisionBits: bits)
+    return ComplexBigPoint(real: real, imag: imag)
+  }
+
+  /// Projects an arbitrary-precision complex coordinate back into Mandelbrot screen coordinates,
+  /// working accurately even at `1e1000x` zoom without underflowing IEEE-754 `Double`.
+  public static func complexToScreenPoint(
+    point: ComplexBigPoint,
+    viewportSize: Size2D,
+    viewport: ViewportState
+  ) -> Point2D {
+    let bits = max(
+      BigFloat.requiredPrecisionBits(forLog10Zoom: viewport.log10Zoom),
+      max(point.real.precisionBits, point.imag.precisionBits)
+    )
+    let scaleExp = unitsPerPointFloatExp(viewportSize: viewportSize, log10Zoom: viewport.log10Zoom)
+    guard scaleExp.mantissa > 0 else {
+      return Point2D(x: viewportSize.width * 0.5, y: viewportSize.height * 0.5)
+    }
+    let deltaRe = point.real.subtracting(viewport.centerRealBig, precisionBits: bits).floatExpValue
+    let deltaIm = point.imag.subtracting(viewport.centerImagBig, precisionBits: bits).floatExpValue
+    let dx = (deltaRe / scaleExp).doubleValue
+    let dy = (deltaIm / scaleExp).doubleValue
+    return Point2D(x: viewportSize.width * 0.5 + dx, y: viewportSize.height * 0.5 - dy)
+  }
+
+  /// Keeps a linked crosshair point gently inside the visible inset rectangle after a pan or zoom.
+  public static func clampedLinkedPoint(
+    _ point: ComplexBigPoint,
+    viewportSize: Size2D,
+    viewport: ViewportState,
+    inset: Double = 28.0
+  ) -> (point: ComplexBigPoint, wasClamped: Bool) {
+    guard viewportSize.width > inset * 2.0, viewportSize.height > inset * 2.0 else {
+      return (point, false)
+    }
+    let screen = complexToScreenPoint(point: point, viewportSize: viewportSize, viewport: viewport)
+    let minX = inset
+    let maxX = viewportSize.width - inset
+    let minY = inset
+    let maxY = viewportSize.height - inset
+
+    let clampedX: Double
+    let clampedY: Double
+    if !screen.x.isFinite || !screen.y.isFinite {
+      clampedX = viewportSize.width * 0.5
+      clampedY = viewportSize.height * 0.5
+    } else {
+      clampedX = min(maxX, max(minX, screen.x))
+      clampedY = min(maxY, max(minY, screen.y))
+    }
+
+    if abs(clampedX - screen.x) < 1e-6 && abs(clampedY - screen.y) < 1e-6 {
+      return (point, false)
+    }
+    let updated = screenToComplexBigFloat(
+      point: Point2D(x: clampedX, y: clampedY),
+      viewportSize: viewportSize,
+      viewport: viewport
+    )
+    return (updated, true)
   }
 
   public static func pannedViewport(

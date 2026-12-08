@@ -29,13 +29,7 @@ struct ExplorerScreen: View {
     NavigationStack {
       ZStack {
         if viewModel.isMetalAvailable {
-          FractalCanvas(viewModel: viewModel)
-            .ignoresSafeArea()
-
-          canvasOverlays
-            .opacity(viewModel.state.isPureCanvas ? 0 : 1)
-            .allowsHitTesting(!viewModel.state.isPureCanvas)
-            .animation(.easeInOut(duration: 0.2), value: viewModel.state.isPureCanvas)
+          explorerCanvasArea
         } else {
           RenderErrorView()
         }
@@ -106,6 +100,10 @@ struct ExplorerScreen: View {
     }
   }
 
+  private var showsLinkedMode: Bool {
+    viewModel.state.isMandelbrotToJuliaActive && viewModel.state.activeFractal == .mandelbrot
+  }
+
   private var showsPaletteOverlay: Bool {
     viewModel.state.isPaletteBarOpen
   }
@@ -114,80 +112,127 @@ struct ExplorerScreen: View {
     viewModel.state.activeFractal == .julia && !viewModel.state.isControlsOpen && !viewModel.state.isPaletteBarOpen
   }
 
-  private var canvasOverlays: some View {
-    GeometryReader { proxy in
-      let isWideLayout = proxy.size.width >= 560 || isCompactHeight
+  private var explorerCanvasArea: some View {
+    GeometryReader { screenProxy in
+      let isWideLayout = screenProxy.size.width >= 560 || isCompactHeight
+      let showsSplitPane = showsLinkedMode && isWideLayout
+      let showsPiPCard = showsLinkedMode && !isWideLayout && !viewModel.state.isControlsOpen
 
-      ZStack {
-        VStack(spacing: DesignTokens.Spacing.sm) {
+      HStack(spacing: 0) {
+        ZStack {
+          FractalCanvas(viewModel: viewModel)
+            .ignoresSafeArea()
+
+          if showsLinkedMode {
+            LinkedCrosshairReticle(viewModel: viewModel)
+              .ignoresSafeArea()
+          }
+
+          if showsPiPCard {
+            LinkedJuliaPiPCard(
+              viewModel: viewModel,
+              containerSize: screenProxy.size,
+              bottomClearance: showsPaletteOverlay ? 250 : 84
+            )
+            .transition(.scale(scale: 0.88).combined(with: .opacity))
+          }
+
+          canvasOverlays(isWideLayout: isWideLayout && !showsSplitPane)
+            .opacity(viewModel.state.isPureCanvas ? 0 : 1)
+            .allowsHitTesting(!viewModel.state.isPureCanvas)
+            .animation(.easeInOut(duration: 0.2), value: viewModel.state.isPureCanvas)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+        if showsSplitPane {
+          LinkedJuliaSplitPane(viewModel: viewModel)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.move(edge: .trailing).combined(with: .opacity))
+        }
+      }
+      .animation(.easeInOut(duration: 0.22), value: showsSplitPane)
+      .animation(.easeInOut(duration: 0.2), value: showsPiPCard)
+    }
+  }
+
+  private func canvasOverlays(isWideLayout: Bool) -> some View {
+    VStack(spacing: DesignTokens.Spacing.sm) {
+      Spacer(minLength: 0)
+
+      if isWideLayout {
+        HStack(alignment: .bottom, spacing: DesignTokens.Spacing.md) {
+          ZoomReadout(
+            formattedZoom: viewModel.formattedZoom,
+            isSharpening: viewModel.isSharpening,
+            deepRenderProgress: viewModel.deepRenderProgress
+          )
+
           Spacer(minLength: 0)
 
-          if isWideLayout {
-            HStack(alignment: .bottom, spacing: DesignTokens.Spacing.md) {
-              ZoomReadout(
-                formattedZoom: viewModel.formattedZoom,
-                isSharpening: viewModel.isSharpening,
-                deepRenderProgress: viewModel.deepRenderProgress
-              )
-
-              Spacer(minLength: 0)
-
-              if showsPaletteOverlay {
-                PaletteOverlayBar(
-                  viewModel: viewModel,
-                  usesSideBySideSliders: isCompactHeight,
-                  onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
-                )
-                .frame(maxWidth: isCompactHeight ? 600 : 440)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-              } else if showsJuliaOverlay {
-                JuliaOverlayBar(
-                  viewModel: viewModel,
-                  usesSideBySideSliders: isCompactHeight
-                )
-                .frame(maxWidth: isCompactHeight ? 590 : 440)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-              }
-
-              Spacer(minLength: 0)
-
-              PaletteToggleButton(isOpen: viewModel.state.isPaletteBarOpen) {
-                viewModel.togglePaletteBar(isCompactSheet: usesCompactSheet)
-              }
-            }
-            .padding(.horizontal, DesignTokens.Spacing.md)
-          } else {
-            HStack(alignment: .center) {
-              ZoomReadout(
-                formattedZoom: viewModel.formattedZoom,
-                isSharpening: viewModel.isSharpening,
-                deepRenderProgress: viewModel.deepRenderProgress
-              )
-              Spacer(minLength: 0)
-              PaletteToggleButton(isOpen: viewModel.state.isPaletteBarOpen) {
-                viewModel.togglePaletteBar(isCompactSheet: usesCompactSheet)
-              }
-            }
-            .padding(.horizontal, DesignTokens.Spacing.md)
-
-            if showsPaletteOverlay {
-              PaletteOverlayBar(
-                viewModel: viewModel,
-                usesSideBySideSliders: false,
-                onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
-              )
-              .padding(.horizontal, DesignTokens.Spacing.md)
-              .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if showsJuliaOverlay {
-              JuliaOverlayBar(viewModel: viewModel, usesSideBySideSliders: false)
-                .padding(.horizontal, DesignTokens.Spacing.md)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+          if showsPaletteOverlay {
+            PaletteOverlayBar(
+              viewModel: viewModel,
+              usesSideBySideSliders: isCompactHeight,
+              onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
+            )
+            .frame(maxWidth: isCompactHeight ? 600 : 440)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+          } else if showsJuliaOverlay {
+            JuliaOverlayBar(
+              viewModel: viewModel,
+              usesSideBySideSliders: isCompactHeight
+            )
+            .frame(maxWidth: isCompactHeight ? 590 : 440)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
           }
+
+          Spacer(minLength: 0)
+
+          bottomRightButtons
         }
-        .padding(.bottom, isCompactHeight ? DesignTokens.Spacing.sm : DesignTokens.Spacing.md)
-        .animation(.easeInOut(duration: 0.2), value: showsJuliaOverlay)
-        .animation(.easeInOut(duration: 0.2), value: showsPaletteOverlay)
+        .padding(.horizontal, DesignTokens.Spacing.md)
+      } else {
+        HStack(alignment: .center) {
+          ZoomReadout(
+            formattedZoom: viewModel.formattedZoom,
+            isSharpening: viewModel.isSharpening,
+            deepRenderProgress: viewModel.deepRenderProgress
+          )
+          Spacer(minLength: 0)
+          bottomRightButtons
+        }
+        .padding(.horizontal, DesignTokens.Spacing.md)
+
+        if showsPaletteOverlay {
+          PaletteOverlayBar(
+            viewModel: viewModel,
+            usesSideBySideSliders: false,
+            onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
+          )
+          .padding(.horizontal, DesignTokens.Spacing.md)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if showsJuliaOverlay {
+          JuliaOverlayBar(viewModel: viewModel, usesSideBySideSliders: false)
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+      }
+    }
+    .padding(.bottom, isCompactHeight ? DesignTokens.Spacing.sm : DesignTokens.Spacing.md)
+    .animation(.easeInOut(duration: 0.2), value: showsJuliaOverlay)
+    .animation(.easeInOut(duration: 0.2), value: showsPaletteOverlay)
+  }
+
+  private var bottomRightButtons: some View {
+    HStack(spacing: DesignTokens.Spacing.sm) {
+      if viewModel.state.activeFractal == .mandelbrot {
+        MandelbrotToJuliaToggleButton(isActive: viewModel.state.isMandelbrotToJuliaActive) {
+          viewModel.toggleMandelbrotToJulia()
+        }
+      }
+
+      PaletteToggleButton(isOpen: viewModel.state.isPaletteBarOpen) {
+        viewModel.togglePaletteBar(isCompactSheet: usesCompactSheet)
       }
     }
   }

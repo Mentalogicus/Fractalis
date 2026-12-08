@@ -186,8 +186,14 @@ public struct ExplorerState: Codable, Equatable, Sendable {
   public var isPureCanvas: Bool
   public var isCyclingPalette: Bool
   public var isPaletteBarOpen: Bool
+  public var isMandelbrotToJuliaActive: Bool
+  public var linkedJuliaRealBig: BigFloat
+  public var linkedJuliaImagBig: BigFloat
 
   public static let `default` = ExplorerState()
+
+  public var linkedJuliaReal: Double { linkedJuliaRealBig.doubleValue }
+  public var linkedJuliaImag: Double { linkedJuliaImagBig.doubleValue }
 
   public var juliaReal: Double {
     get { juliaRealBig.doubleValue }
@@ -225,7 +231,10 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     palette: PaletteSettings = .default,
     isPureCanvas: Bool = false,
     isCyclingPalette: Bool = false,
-    isPaletteBarOpen: Bool = false
+    isPaletteBarOpen: Bool = false,
+    isMandelbrotToJuliaActive: Bool = false,
+    linkedJuliaRealBig: BigFloat? = nil,
+    linkedJuliaImagBig: BigFloat? = nil
   ) {
     self.activeFractal = activeFractal
     self.mandelbrotView = mandelbrotView
@@ -255,6 +264,9 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     self.isPureCanvas = isPureCanvas
     self.isCyclingPalette = isCyclingPalette
     self.isPaletteBarOpen = isPaletteBarOpen
+    self.isMandelbrotToJuliaActive = isMandelbrotToJuliaActive && activeFractal == .mandelbrot
+    self.linkedJuliaRealBig = linkedJuliaRealBig ?? self.juliaRealBig
+    self.linkedJuliaImagBig = linkedJuliaImagBig ?? self.juliaImagBig
   }
 
   public var activeViewport: ViewportState {

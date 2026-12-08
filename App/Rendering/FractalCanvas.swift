@@ -172,7 +172,16 @@ import SwiftUI
       }
 
       @objc private func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
-        viewModel.togglePureCanvas()
+        guard let view = recognizer.view else {
+          viewModel.togglePureCanvas()
+          return
+        }
+        let loc = recognizer.location(in: view)
+        let size = Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height))
+        viewModel.handleCanvasSingleTap(
+          at: Point2D(x: Double(loc.x), y: Double(loc.y)),
+          viewportSize: size
+        )
       }
     }
   }
@@ -186,9 +195,12 @@ import SwiftUI
     var onZoom: ((Double, Point2D, Size2D) -> Void)?
     var onZoomEnded: (() -> Void)?
     var onDoubleClick: ((Point2D, Size2D) -> Void)?
+    var onSingleClick: ((Point2D, Size2D) -> Void)?
     var onLayout: ((MTKView) -> Void)?
 
+    private var dragOrigin: NSPoint?
     private var lastDragLocation: NSPoint?
+    private var didMoveDuringDrag = false
     private var wheelEndTask: Task<Void, Never>?
 
     override var acceptsFirstResponder: Bool { true }
@@ -216,16 +228,24 @@ import SwiftUI
 
     override func mouseDown(with event: NSEvent) {
       if event.clickCount == 2 {
+        dragOrigin = nil
         lastDragLocation = nil
+        didMoveDuringDrag = false
         onDoubleClick?(topLeftPoint(from: event), currentSize)
         return
       }
-      lastDragLocation = convert(event.locationInWindow, from: nil)
+      let local = convert(event.locationInWindow, from: nil)
+      dragOrigin = local
+      lastDragLocation = local
+      didMoveDuringDrag = false
       onPanBegan?()
     }
 
     override func mouseDragged(with event: NSEvent) {
       let local = convert(event.locationInWindow, from: nil)
+      if let origin = dragOrigin, hypot(local.x - origin.x, local.y - origin.y) > 4.0 {
+        didMoveDuringDrag = true
+      }
       if let previous = lastDragLocation {
         let dx = Double(local.x - previous.x)
         // AppKit y increases upward; FractalMath expects screen-downward dy
@@ -236,9 +256,15 @@ import SwiftUI
     }
 
     override func mouseUp(with event: NSEvent) {
+      let wasClick = dragOrigin != nil && !didMoveDuringDrag && event.clickCount == 1
+      dragOrigin = nil
+      didMoveDuringDrag = false
       if lastDragLocation != nil {
         lastDragLocation = nil
         onPanEnded?()
+      }
+      if wasClick {
+        onSingleClick?(topLeftPoint(from: event), currentSize)
       }
     }
 
@@ -344,6 +370,10 @@ import SwiftUI
         }
         view.onDoubleClick = { [weak viewModel] anchor, size in
           viewModel?.animatedDoubleTapZoom(at: anchor, viewportSize: size)
+        }
+        view.onSingleClick = { [weak viewModel] point, size in
+          guard let viewModel, viewModel.state.isMandelbrotToJuliaActive else { return }
+          viewModel.handleCanvasSingleTap(at: point, viewportSize: size)
         }
       }
 

@@ -106,6 +106,20 @@ extension FractalMath {
     return "\(sign)\(raw)"
   }
 
+  /// Formats a compact complex readout for the live Julia preview header/PiP footer (e.g. `-0.745 + 0.186i`).
+  public static func formatCompactComplex(real: Double, imag: Double) -> String {
+    let rePrefix = real < 0 ? "-" : "+"
+    let imSign = imag < 0 ? "-" : "+"
+    return String(
+      format: "%@%.3f %@ %.3fi",
+      locale: posixLocale,
+      rePrefix,
+      abs(real),
+      imSign,
+      abs(imag)
+    )
+  }
+
   public static func formatClipboardString(viewport: ViewportState) -> String {
     let re = formatFullCoordinate(viewport.centerRealBig, log10Zoom: viewport.log10Zoom)
     let im = formatFullCoordinate(viewport.centerImagBig, log10Zoom: viewport.log10Zoom)
