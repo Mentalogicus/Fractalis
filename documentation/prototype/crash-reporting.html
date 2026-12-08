@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fractalis — Crash Reporting &amp; Diagnostics Prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    body {
+      min-height: 100vh;
+      background: var(--color-background);
+      color: var(--color-text-primary);
+    }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--spacing-md);
+      padding-bottom: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .back-link {
+      color: var(--color-primary);
+      text-decoration: none;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: var(--spacing-xs);
+    }
+
+    .back-link:hover { text-decoration: underline; }
+
+    .subtitle {
+      color: var(--color-text-secondary);
+      max-width: 660px;
+      margin-top: var(--spacing-xs);
+    }
+
+    .env-switcher {
+      display: inline-flex;
+      gap: var(--spacing-xs);
+      padding: var(--spacing-xs);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+    }
+
+    .env-btn {
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+      transition: background var(--transition-fast), color var(--transition-fast);
+    }
+
+    .env-btn[aria-pressed="true"] {
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      border-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
+      font-weight: 600;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(320px, 390px) minmax(0, 1fr);
+      gap: var(--spacing-lg);
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    /* Simulated iPhone Controls Bottom Sheet */
+    .phone-sheet {
+      border-radius: 28px;
+      background: var(--color-background);
+      border: 1px solid var(--color-border);
+      box-shadow: 0 20px 50px var(--surface-shadow-strong);
+      overflow: hidden;
+    }
+
+    .sheet-grabber {
+      width: 38px;
+      height: 5px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--color-text-secondary) 45%, transparent);
+      margin: 10px auto 6px;
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px var(--spacing-md) var(--spacing-md);
+    }
+
+    .sheet-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+    }
+
+    .sheet-body {
+      padding: 0 var(--spacing-md) var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .form-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .section-title {
+      padding: 0 12px;
+      color: var(--color-text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .form-card {
+      border-radius: var(--radius-lg);
+      background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+      border: 1px solid var(--color-border);
+      overflow: hidden;
+    }
+
+    .form-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-md);
+      padding: 12px var(--spacing-md);
+      min-height: 48px;
+    }
+
+    .form-row + .form-row {
+      border-top: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);
+    }
+
+    .form-row--muted {
+      opacity: 0.55;
+    }
+
+    .section-footer {
+      padding: 2px 12px 0;
+      color: var(--color-text-secondary);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .row-btn {
+      width: 100%;
+      background: transparent;
+      border: 0;
+      padding: 12px var(--spacing-md);
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      cursor: pointer;
+      text-align: left;
+      transition: background var(--transition-fast), opacity var(--transition-fast);
+    }
+
+    .row-btn:hover:not(:disabled) {
+      background: var(--surface-subtle-hover);
+    }
+
+    .row-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .row-btn-leading {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--color-primary);
+      font-weight: 500;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .status-badge--success {
+      background: var(--color-success);
+      color: var(--color-on-success);
+    }
+
+    .status-badge--muted {
+      background: var(--color-primary-tint);
+      color: var(--color-text-secondary);
+    }
+
+    .status-badge--error {
+      background: var(--color-error);
+      color: var(--color-on-error);
+    }
+
+    /* Right-side Sentry Payload Inspector */
+    .inspector-card {
+      border-radius: var(--radius-lg);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      padding: var(--spacing-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .inspector-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      flex-wrap: wrap;
+    }
+
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--color-background);
+      border: 1px solid var(--color-border);
+      font-size: 12px;
+    }
+
+    .tag-key { color: var(--color-text-secondary); }
+    .tag-val { color: var(--color-primary); font-weight: 600; }
+
+    .payload-box {
+      margin: 0;
+      padding: var(--spacing-md);
+      border-radius: var(--radius-md);
+      background: var(--color-background);
+      border: 1px solid var(--color-border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--color-text-primary);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .privacy-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: var(--spacing-sm);
+    }
+
+    .privacy-item {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--color-background);
+      border: 1px solid var(--color-border);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .privacy-label {
+      color: var(--color-success);
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .privacy-desc {
+      color: var(--color-text-secondary);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="top-bar">
+      <div>
+        <a href="index.html" class="text-caption back-link">&larr; Prototype Gallery</a>
+        <h1 class="text-title">Crash Reporting &amp; Diagnostics (Sentry)</h1>
+        <p class="text-body subtitle">
+          Compact <strong>Diagnostics</strong> section added to the bottom of <code>ControlsPanel</code> across Mandelbrot, Julia, and Chaos modes. Switch build environments below to inspect TestFlight, App Store Release, and Unconfigured states.
+        </p>
+      </div>
+
+      <div class="env-switcher" role="group" aria-label="Build environment">
+        <button type="button" class="env-btn text-caption" data-env="testflight" aria-pressed="true">TestFlight</button>
+        <button type="button" class="env-btn text-caption" data-env="production" aria-pressed="false">App Store</button>
+        <button type="button" class="env-btn text-caption" data-env="unconfigured" aria-pressed="false">No DSN (Local)</button>
+      </div>
+    </header>
+
+    <section class="layout">
+      <!-- Left: iPhone Controls Sheet Bottom Preview -->
+      <div class="phone-sheet" aria-label="Controls sheet preview">
+        <div class="sheet-grabber"></div>
+        <div class="sheet-header">
+          <span style="width: 32px;"></span>
+          <h2 class="text-heading">Controls</h2>
+          <span class="sheet-close" aria-hidden="true">&times;</span>
+        </div>
+
+        <div class="sheet-body">
+          <!-- Context: Collapsed preceding section so Diagnostics placement is clear -->
+          <div class="form-section">
+            <div class="section-title">
+              <span>Colour</span>
+            </div>
+            <div class="form-card">
+              <div class="form-row form-row--muted">
+                <span class="text-body">Palette</span>
+                <span class="text-caption" style="color: var(--color-text-secondary);">Nebula &middot; Smooth</span>
+              </div>
+              <div class="form-row form-row--muted">
+                <span class="text-body">Colour cycling</span>
+                <span class="text-caption" style="color: var(--color-text-secondary);">Off</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- New Section: Diagnostics -->
+          <div class="form-section">
+            <div class="section-title">
+              <span>Diagnostics</span>
+              <span id="headerEnvPill" class="status-badge status-badge--muted">TestFlight</span>
+            </div>
+
+            <div class="form-card">
+              <div class="form-row">
+                <span class="text-body">Share crash reports</span>
+                <label class="fractalis-switch">
+                  <input id="crashToggle" type="checkbox" checked aria-label="Share crash reports">
+                  <span class="fractalis-switch-track"></span>
+                </label>
+              </div>
+
+              <div id="testEventRow" style="border-top: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);">
+                <button id="sendTestBtn" type="button" class="row-btn">
+                  <span class="row-btn-leading text-body">
+                    <span aria-hidden="true">&#9992;</span>
+                    <span>Send test event</span>
+                  </span>
+                  <span id="testEventBadge"></span>
+                </button>
+              </div>
+            </div>
+
+            <p id="diagnosticsFooter" class="section-footer">
+              Anonymous crash logs and fractal mode only. Never includes personal data.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live Sentry Event Payload Preview -->
+      <div class="inspector-card">
+        <div class="inspector-header">
+          <div>
+            <h2 class="text-heading">What Sentry Receives</h2>
+            <p class="text-caption subtitle" style="margin-top: 2px;">
+              Exact anonymized tags &amp; breadcrumbs sent on crash, UI hang (&gt;2s), or test event.
+            </p>
+          </div>
+          <span id="sdkStateBadge" class="status-badge status-badge--success">SDK Active</span>
+        </div>
+
+        <div class="pill-list" aria-label="State tags">
+          <span class="tag-pill text-numeric"><span class="tag-key">fractal.kind</span><span class="tag-val">chaos</span></span>
+          <span class="tag-pill text-numeric"><span class="tag-key">chaos.preset</span><span class="tag-val">customSandbox</span></span>
+          <span class="tag-pill text-numeric"><span class="tag-key">chaos.rules_count</span><span class="tag-val">4</span></span>
+          <span class="tag-pill text-numeric"><span class="tag-key">chaos.editing_frames</span><span class="tag-val">true</span></span>
+          <span class="tag-pill text-numeric"><span class="tag-key">fractal.zoom_bucket</span><span class="tag-val">1x</span></span>
+          <span class="tag-pill text-numeric"><span class="tag-key">fractal.palette</span><span class="tag-val">nebula</span></span>
+        </div>
+
+        <pre id="payloadPreview" class="payload-box"></pre>
+
+        <div class="privacy-grid">
+          <div class="privacy-item">
+            <span class="privacy-label">&#10003; Zero Personal Data</span>
+            <span class="privacy-desc"><code>sendDefaultPii = false</code>. No IP address, user ID, clipboard, or exact coordinates.</span>
+          </div>
+          <div class="privacy-item">
+            <span class="privacy-label">&#10003; Zero Secrets in Git</span>
+            <span class="privacy-desc">DSN injected at build time; dSYMs uploaded automatically during TestFlight export.</span>
+          </div>
+          <div class="privacy-item">
+            <span class="privacy-label">&#10003; Near-Zero Overhead</span>
+            <span class="privacy-desc">No performance tracing or session replay; only crashes, hangs &gt;2s, and discrete breadcrumbs.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const envBtns = document.querySelectorAll("[data-env]");
+      const crashToggle = document.getElementById("crashToggle");
+      const testEventRow = document.getElementById("testEventRow");
+      const sendTestBtn = document.getElementById("sendTestBtn");
+      const testEventBadge = document.getElementById("testEventBadge");
+      const headerEnvPill = document.getElementById("headerEnvPill");
+      const sdkStateBadge = document.getElementById("sdkStateBadge");
+      const payloadPreview = document.getElementById("payloadPreview");
+      const diagnosticsFooter = document.getElementById("diagnosticsFooter");
+
+      let currentEnv = "testflight";
+      let badgeTimer = null;
+
+      function render() {
+        const enabled = crashToggle.checked;
+        const hasDSN = currentEnv !== "unconfigured";
+        const isTestFlight = currentEnv === "testflight";
+        const sdkActive = enabled && hasDSN;
+
+        // Show "Send test event" only on TestFlight / Debug (hidden in App Store release)
+        testEventRow.style.display = currentEnv === "production" ? "none" : "block";
+        sendTestBtn.disabled = !sdkActive;
+
+        if (currentEnv === "testflight") {
+          headerEnvPill.style.display = "inline-flex";
+          headerEnvPill.textContent = "TestFlight";
+        } else if (currentEnv === "unconfigured") {
+          headerEnvPill.style.display = "inline-flex";
+          headerEnvPill.textContent = "Local Debug";
+        } else {
+          headerEnvPill.style.display = "none";
+        }
+
+        if (!hasDSN) {
+          testEventBadge.innerHTML = '<span class="status-badge status-badge--muted">Not configured</span>';
+        } else if (!badgeTimer) {
+          testEventBadge.innerHTML = "";
+        }
+
+        if (sdkActive) {
+          sdkStateBadge.className = "status-badge status-badge--success";
+          sdkStateBadge.textContent = "SDK Active (" + currentEnv + ")";
+        } else if (!hasDSN) {
+          sdkStateBadge.className = "status-badge status-badge--muted";
+          sdkStateBadge.textContent = "No-op (No DSN)";
+        } else {
+          sdkStateBadge.className = "status-badge status-badge--muted";
+          sdkStateBadge.textContent = "Disabled by User";
+        }
+
+        diagnosticsFooter.textContent =
+          "Anonymous crash logs and fractal mode only. Never includes personal data.";
+
+        const payload = {
+          release: "com.mentalogicus.fractalis@0.1.0+22",
+          environment: currentEnv === "unconfigured" ? "debug (inactive)" : currentEnv,
+          sendDefaultPii: false,
+          sdkStatus: sdkActive ? "running" : "closed",
+          tags: {
+            "fractal.kind": "chaos",
+            "fractal.zoom_bucket": "1x",
+            "fractal.palette": "nebula",
+            "fractal.coloring": "smooth",
+            "chaos.preset": "customSandbox",
+            "chaos.rules_count": "4",
+            "chaos.editing_frames": "true"
+          },
+          breadcrumbs: [
+            { category: "explorer", message: "Switch fractal", data: { to: "chaos" } },
+            { category: "explorer", message: "Randomize Chaos", data: { rules: 4 } },
+            { category: "explorer", message: "Toggle Edit Frames", data: { active: true } }
+          ]
+        };
+
+        payloadPreview.textContent = JSON.stringify(payload, null, 2);
+      }
+
+      envBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentEnv = btn.dataset.env;
+          envBtns.forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+          clearTimeout(badgeTimer);
+          badgeTimer = null;
+          render();
+        });
+      });
+
+      crashToggle.addEventListener("change", () => {
+        clearTimeout(badgeTimer);
+        badgeTimer = null;
+        render();
+      });
+
+      sendTestBtn.addEventListener("click", () => {
+        if (sendTestBtn.disabled) return;
+        testEventBadge.innerHTML = '<span class="status-badge status-badge--success">&#10003; Sent</span>';
+        clearTimeout(badgeTimer);
+        badgeTimer = setTimeout(() => {
+          badgeTimer = null;
+          testEventBadge.innerHTML = "";
+        }, 2000);
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

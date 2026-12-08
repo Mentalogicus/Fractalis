@@ -1,0 +1,5 @@
+// Base Xcode build configuration for Fractalis.
+// Optional untracked Config/LocalSecrets.xcconfig can define FRACTALIS_SENTRY_DSN locally.
+FRACTALIS_SENTRY_DSN =
+FRACTALIS_SENTRY_ENV = production
+#include? "LocalSecrets.xcconfig"

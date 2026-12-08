@@ -33,6 +33,7 @@ playground.xcworkspace
 Fractalis.xcodeproj/
 build/
 .env.local
+Config/LocalSecrets.xcconfig
 .DS_Store
 .build/
 

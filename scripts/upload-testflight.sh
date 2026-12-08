@@ -8,7 +8,11 @@ set -euo pipefail
 #   ASC_KEY_ID     - App Store Connect API Key ID
 #   ASC_ISSUER_ID  - App Store Connect API Issuer UUID
 # Optional:
-#   ASC_KEY_PATH   - Defaults to "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+#   ASC_KEY_PATH       - Defaults to "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+#   SENTRY_DSN         - Sentry DSN injected at build time into Info.plist (never committed)
+#   SENTRY_AUTH_TOKEN  - Sentry Auth Token for automatic dSYM symbolication upload
+#   SENTRY_ORG         - Sentry organization slug (for dSYM upload)
+#   SENTRY_PROJECT     - Sentry project slug (for dSYM upload)
 #
 # Usage:
 #   ./scripts/upload-testflight.sh
@@ -18,7 +22,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
-export PATH="${HOME}/.local/share/mise/shims:${PATH}"
+export PATH="${HOME}/.local/bin:${HOME}/.local/share/mise/shims:${PATH}"
 
 if [ -f ".env.local" ]; then
   # shellcheck disable=SC1091
@@ -63,9 +67,12 @@ xcodegen generate
 rm -rf "${ARCHIVE_PATH}" "${EXPORT_PATH}"
 mkdir -p "${ROOT_DIR}/build"
 
-EXTRA_ARCHIVE_FLAGS=()
+EXTRA_ARCHIVE_FLAGS=("FRACTALIS_SENTRY_ENV=testflight")
 if [ -n "${BUILD_NUMBER}" ]; then
   EXTRA_ARCHIVE_FLAGS+=("CURRENT_PROJECT_VERSION=${BUILD_NUMBER}")
+fi
+if [ -n "${SENTRY_DSN:-}" ]; then
+  EXTRA_ARCHIVE_FLAGS+=("FRACTALIS_SENTRY_DSN=${SENTRY_DSN}")
 fi
 
 if [ "${ARCHIVE_ONLY}" = true ] && { [ -z "${ASC_KEY_ID:-}" ] || [ -z "${ASC_ISSUER_ID:-}" ]; }; then
@@ -114,9 +121,35 @@ xcodebuild archive \
   CODE_SIGNING_ALLOWED=NO \
   ${EXTRA_ARCHIVE_FLAGS[@]+"${EXTRA_ARCHIVE_FLAGS[@]}"}
 
+# Sentry-Static is statically linked into Fractalis; Xcode synthesizes an unreferenced
+# dummy Frameworks/Sentry.framework stub for its privacy manifest (already declared in
+# App/Resources/PrivacyInfo.xcprivacy). Remove the unused stub before Cloud Signing export.
+APP_BIN="${ARCHIVE_PATH}/Products/Applications/Fractalis.app/Fractalis"
+STUB_FW="${ARCHIVE_PATH}/Products/Applications/Fractalis.app/Frameworks/Sentry.framework"
+if [ -d "${STUB_FW}" ] && ! otool -L "${APP_BIN}" | grep -q "Sentry.framework"; then
+  echo "▶ Removing unreferenced static Sentry.framework stub before export..."
+  rm -rf "${STUB_FW}"
+  rmdir "${ARCHIVE_PATH}/Products/Applications/Fractalis.app/Frameworks" 2>/dev/null || true
+fi
+
 if [ "${ARCHIVE_ONLY}" = true ]; then
   echo "✓ Release iOS archive succeeded: ${ARCHIVE_PATH}"
   exit 0
+fi
+
+if [ -n "${SENTRY_ORG:-}" ] && [ -n "${SENTRY_PROJECT:-}" ]; then
+  DSYM_DIR="${ARCHIVE_PATH}/dSYMs"
+  if command -v sentry >/dev/null 2>&1; then
+    echo "▶ Uploading dSYMs (+ source context) to Sentry (${SENTRY_ORG}/${SENTRY_PROJECT}) via sentry CLI..."
+    sentry debug-files upload --include-sources "${DSYM_DIR}"
+  elif [ -n "${SENTRY_AUTH_TOKEN:-}" ] && command -v sentry-cli >/dev/null 2>&1; then
+    echo "▶ Uploading dSYMs to Sentry (${SENTRY_ORG}/${SENTRY_PROJECT}) via sentry-cli..."
+    sentry-cli debug-files upload --org "${SENTRY_ORG}" --project "${SENTRY_PROJECT}" --include-sources "${DSYM_DIR}"
+  else
+    echo "⚠ Sentry org/project set, but 'sentry' CLI was not found in PATH; skipping dSYM upload."
+  fi
+else
+  echo "ℹ Skipping Sentry dSYM upload (set SENTRY_ORG and SENTRY_PROJECT in .env.local to enable)."
 fi
 
 echo "▶ Signing and uploading to TestFlight via App Store Connect..."

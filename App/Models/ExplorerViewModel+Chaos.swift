@@ -20,6 +20,7 @@ extension ExplorerViewModel {
     clearChaosHighlight()
     renderedChaosPoints = 0
     apply(engine.selectChaosPreset(id))
+    recordDiagnosticBreadcrumb(CrashBreadcrumb(message: "Select Chaos preset", data: ["id": id.rawValue]))
   }
 
   func resetChaosPreset() {
@@ -27,6 +28,7 @@ extension ExplorerViewModel {
     clearChaosHighlight()
     renderedChaosPoints = 0
     apply(engine.resetChaosPreset())
+    recordDiagnosticBreadcrumb(CrashBreadcrumb(message: "Reset Chaos preset"))
   }
 
   func randomizeChaosFractal() {
@@ -34,6 +36,9 @@ extension ExplorerViewModel {
     clearChaosHighlight()
     renderedChaosPoints = 0
     apply(engine.randomizeChaosFractal())
+    recordDiagnosticBreadcrumb(
+      CrashBreadcrumb(message: "Randomize Chaos", data: ["rules": "\(state.chaos.transforms.count)"])
+    )
   }
 
   func setChaosColoringMode(_ mode: ChaosColoringMode) {
@@ -60,11 +65,17 @@ extension ExplorerViewModel {
   func addChaosTransform() {
     apply(engine.addChaosTransform())
     pulseChaosHighlight(for: state.chaos.selectedTransformIndex)
+    recordDiagnosticBreadcrumb(
+      CrashBreadcrumb(message: "Add Chaos rule", data: ["rules": "\(state.chaos.transforms.count)"])
+    )
   }
 
   func removeSelectedChaosTransform() {
     clearChaosHighlight()
     apply(engine.removeSelectedChaosTransform())
+    recordDiagnosticBreadcrumb(
+      CrashBreadcrumb(message: "Remove Chaos rule", data: ["rules": "\(state.chaos.transforms.count)"])
+    )
   }
 
   func toggleChaosPlaying() {
@@ -78,6 +89,12 @@ extension ExplorerViewModel {
 
   func toggleEditingChaosFrames() {
     apply(engine.toggleEditingChaosFrames(), persist: false)
+    recordDiagnosticBreadcrumb(
+      CrashBreadcrumb(
+        message: "Toggle Edit Frames",
+        data: ["active": state.isEditingChaosFrames ? "true" : "false"]
+      )
+    )
   }
 
   func toggleChaosLegend() {

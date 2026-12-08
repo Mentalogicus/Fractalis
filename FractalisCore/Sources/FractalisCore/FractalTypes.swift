@@ -193,6 +193,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
   public var isControlsOpen: Bool
   public var palette: PaletteSettings
   public var chaos: ChaosSettings
+  public var isCrashReportingEnabled: Bool
 
   /// Session-only state: excluded from persistence so cold launch always starts false.
   public var isPureCanvas: Bool
@@ -247,6 +248,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     isControlsOpen: Bool = false,
     palette: PaletteSettings = .default,
     chaos: ChaosSettings = .default,
+    isCrashReportingEnabled: Bool = true,
     isPureCanvas: Bool = false,
     isCyclingPalette: Bool = false,
     isPaletteBarOpen: Bool = false,
@@ -285,6 +287,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     self.isControlsOpen = isControlsOpen
     self.palette = palette
     self.chaos = chaos
+    self.isCrashReportingEnabled = isCrashReportingEnabled
     self.isPureCanvas = isPureCanvas
     self.isCyclingPalette = isCyclingPalette
     self.isPaletteBarOpen = isPaletteBarOpen
@@ -367,6 +370,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     case isControlsOpen
     case palette
     case chaos
+    case isCrashReportingEnabled
   }
 
   public init(from decoder: Decoder) throws {
@@ -383,6 +387,8 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     let isControlsOpen = try container.decode(Bool.self, forKey: .isControlsOpen)
     let palette = try container.decodeIfPresent(PaletteSettings.self, forKey: .palette) ?? .default
     let chaos = try container.decodeIfPresent(ChaosSettings.self, forKey: .chaos) ?? .default
+    let isCrashReportingEnabled =
+      try container.decodeIfPresent(Bool.self, forKey: .isCrashReportingEnabled) ?? true
 
     let juliaReStr = try container.decodeIfPresent(String.self, forKey: .juliaRealDecimal)
     let juliaImStr = try container.decodeIfPresent(String.self, forKey: .juliaImagDecimal)
@@ -411,6 +417,7 @@ public struct ExplorerState: Codable, Equatable, Sendable {
       isControlsOpen: isControlsOpen,
       palette: palette,
       chaos: chaos,
+      isCrashReportingEnabled: isCrashReportingEnabled,
       isPureCanvas: false,
       isCyclingPalette: false,
       isPaletteBarOpen: false
@@ -437,5 +444,6 @@ public struct ExplorerState: Codable, Equatable, Sendable {
     try container.encode(isControlsOpen, forKey: .isControlsOpen)
     try container.encode(palette, forKey: .palette)
     try container.encode(chaos, forKey: .chaos)
+    try container.encode(isCrashReportingEnabled, forKey: .isCrashReportingEnabled)
   }
 }

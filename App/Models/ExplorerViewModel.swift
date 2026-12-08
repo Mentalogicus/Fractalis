@@ -27,6 +27,7 @@ enum CoordinatesBadgeState: Equatable {
 final class ExplorerViewModel {
   var engine: ExplorerEngine
   private let store: ExplorerStateStore
+  let crashReporting: CrashReportingService
 
   private(set) var state: ExplorerState
   /// Updated independently during live colour cycling so 60–120fps ticks do not
@@ -37,6 +38,7 @@ final class ExplorerViewModel {
   private(set) var deepRenderProgress: Double?
   private(set) var coordinatesBadgeState: CoordinatesBadgeState = .hidden
   private(set) var pasteBadgeState: PasteBadgeState = .hidden
+  var diagnosticTestBadgeState: DiagnosticTestBadgeState = .hidden
   var isInteracting = false
   private(set) var viewportSize = Size2D(width: 800, height: 600)
   var renderedChaosPoints = 0
@@ -46,16 +48,22 @@ final class ExplorerViewModel {
 
   private var coordinatesBadgeTask: Task<Void, Never>?
   private var pasteBadgeTask: Task<Void, Never>?
+  var diagnosticBadgeTask: Task<Void, Never>?
   private var zoomAnimationTask: Task<Void, Never>?
   var chaosHighlightTask: Task<Void, Never>?
 
-  init(store: ExplorerStateStore = ExplorerStateStore(fileURL: ExplorerStateStore.defaultFileURL())) {
+  init(
+    store: ExplorerStateStore = ExplorerStateStore(fileURL: ExplorerStateStore.defaultFileURL()),
+    crashReporting: CrashReportingService = CrashReportingService()
+  ) {
     self.store = store
+    self.crashReporting = crashReporting
     let loaded = store.load()
     self.engine = ExplorerEngine(state: loaded)
     self.state = loaded
     self.livePaletteOffset = loaded.palette.offset
     self.isMetalAvailable = MTLCreateSystemDefaultDevice() != nil
+    self.crashReporting.apply(state: loaded)
   }
 
   var renderSnapshot: RenderSnapshot {
@@ -141,6 +149,7 @@ final class ExplorerViewModel {
   func switchFractal(to kind: FractalKind) {
     cancelZoomAnimation()
     apply(engine.switchFractal(to: kind))
+    recordDiagnosticBreadcrumb(CrashBreadcrumb(message: "Switch fractal", data: ["to": kind.rawValue]))
   }
 
   func beginInteractiveGesture() {
@@ -200,6 +209,7 @@ final class ExplorerViewModel {
     let result = engine.stepBack()
     engine.clampLinkedJuliaPointIfNeeded(viewportSize: viewportSize)
     apply(result)
+    recordDiagnosticBreadcrumb(CrashBreadcrumb(message: "Step back"))
   }
 
   func resetView() {
@@ -207,6 +217,7 @@ final class ExplorerViewModel {
     let result = engine.resetView()
     engine.clampLinkedJuliaPointIfNeeded(viewportSize: viewportSize)
     apply(result)
+    recordDiagnosticBreadcrumb(CrashBreadcrumb(message: "Reset view"))
   }
 
   func setAutoIterations(_ isAuto: Bool) {
@@ -276,6 +287,9 @@ final class ExplorerViewModel {
 
   func toggleControls(isCompactSheet: Bool = false) {
     apply(engine.toggleControls(isCompactSheet: isCompactSheet))
+    recordDiagnosticBreadcrumb(
+      CrashBreadcrumb(message: "Toggle controls", data: ["open": state.isControlsOpen ? "true" : "false"])
+    )
   }
 
   func setControlsOpen(_ isOpen: Bool, isCompactSheet: Bool = false) {
@@ -288,6 +302,7 @@ final class ExplorerViewModel {
 
   func selectPalette(_ id: FractalPaletteID) {
     apply(engine.selectPalette(id))
+    recordDiagnosticBreadcrumb(CrashBreadcrumb(message: "Select palette", data: ["id": id.rawValue]))
   }
 
   func setPaletteOffset(_ value: Double, isEditing: Bool) {
@@ -348,6 +363,7 @@ final class ExplorerViewModel {
   func apply(_ result: ExplorerTransitionResult, persist: Bool = true) {
     state = engine.state
     livePaletteOffset = engine.state.palette.offset
+    crashReporting.apply(state: engine.state)
     if persist && result.didChangePersistedState {
       persistState()
     }
@@ -403,6 +419,12 @@ extension ExplorerViewModel {
 
   func toggleMandelbrotToJulia() {
     apply(engine.toggleMandelbrotToJulia(viewportSize: viewportSize), persist: false)
+    recordDiagnosticBreadcrumb(
+      CrashBreadcrumb(
+        message: "Toggle linked Julia",
+        data: ["active": state.isMandelbrotToJuliaActive ? "true" : "false"]
+      )
+    )
   }
 
   func setMandelbrotToJuliaActive(_ isActive: Bool) {
