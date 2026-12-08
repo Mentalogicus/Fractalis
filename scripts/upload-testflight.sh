@@ -22,7 +22,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
-export PATH="${HOME}/.local/share/mise/shims:${PATH}"
+export PATH="${HOME}/.local/bin:${HOME}/.local/share/mise/shims:${PATH}"
 
 if [ -f ".env.local" ]; then
   # shellcheck disable=SC1091
@@ -126,19 +126,19 @@ if [ "${ARCHIVE_ONLY}" = true ]; then
   exit 0
 fi
 
-if [ -n "${SENTRY_AUTH_TOKEN:-}" ] && [ -n "${SENTRY_ORG:-}" ] && [ -n "${SENTRY_PROJECT:-}" ]; then
+if [ -n "${SENTRY_ORG:-}" ] && [ -n "${SENTRY_PROJECT:-}" ]; then
   DSYM_DIR="${ARCHIVE_PATH}/dSYMs"
   if command -v sentry >/dev/null 2>&1; then
-    echo "▶ Uploading dSYMs to Sentry (${SENTRY_ORG}/${SENTRY_PROJECT}) via sentry CLI..."
-    sentry debug-files upload --org "${SENTRY_ORG}" --project "${SENTRY_PROJECT}" "${DSYM_DIR}"
-  elif command -v sentry-cli >/dev/null 2>&1; then
+    echo "▶ Uploading dSYMs (+ source context) to Sentry (${SENTRY_ORG}/${SENTRY_PROJECT}) via sentry CLI..."
+    sentry debug-files upload --include-sources "${DSYM_DIR}"
+  elif [ -n "${SENTRY_AUTH_TOKEN:-}" ] && command -v sentry-cli >/dev/null 2>&1; then
     echo "▶ Uploading dSYMs to Sentry (${SENTRY_ORG}/${SENTRY_PROJECT}) via sentry-cli..."
-    sentry-cli debug-files upload --org "${SENTRY_ORG}" --project "${SENTRY_PROJECT}" "${DSYM_DIR}"
+    sentry-cli debug-files upload --org "${SENTRY_ORG}" --project "${SENTRY_PROJECT}" --include-sources "${DSYM_DIR}"
   else
-    echo "⚠ SENTRY_AUTH_TOKEN is set, but neither 'sentry' nor 'sentry-cli' was found in PATH; skipping dSYM upload."
+    echo "⚠ Sentry org/project set, but 'sentry' CLI was not found in PATH; skipping dSYM upload."
   fi
 else
-  echo "ℹ Skipping Sentry dSYM upload (set SENTRY_AUTH_TOKEN, SENTRY_ORG, and SENTRY_PROJECT in .env.local to enable)."
+  echo "ℹ Skipping Sentry dSYM upload (set SENTRY_ORG and SENTRY_PROJECT in .env.local to enable)."
 fi
 
 echo "▶ Signing and uploading to TestFlight via App Store Connect..."

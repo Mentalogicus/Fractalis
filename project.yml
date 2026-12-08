@@ -38,6 +38,8 @@ targets:
       - macOS
     sources:
       - path: App
+        excludes:
+          - Resources/Info.plist
     dependencies:
       - package: FractalisCore
       - package: Sentry
@@ -47,8 +49,8 @@ targets:
         DEVELOPMENT_TEAM: 62QW9YNG3L
         PRODUCT_BUNDLE_IDENTIFIER: com.mentalogicus.fractalis
         PRODUCT_NAME: Fractalis
+        INFOPLIST_FILE: App/Resources/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Fractalis
-        INFOPLIST_KEY_FractalisSentryDSN: $(FRACTALIS_SENTRY_DSN)
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.graphics-design
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
