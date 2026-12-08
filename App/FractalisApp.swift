@@ -18,7 +18,8 @@ struct FractalisApp: App {
         }
     }
     #if os(macOS)
-      .windowStyle(.hiddenTitleBar)
+      .windowStyle(.titleBar)
+      .windowToolbarStyle(.unified)
       .commands {
         CommandGroup(replacing: .undoRedo) {
           Button("Step Back") {

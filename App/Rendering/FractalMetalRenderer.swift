@@ -84,17 +84,25 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     let shouldDropResolution = next.isInteracting && lastFrameDurationMs > 16.0
     if shouldDropResolution != isUsingHalfResolution || (wasInteracting && !next.isInteracting) {
       isUsingHalfResolution = shouldDropResolution
-      applyResolutionScale(to: view)
     }
 
-    view.setNeedsDisplay(view.bounds)
+    applyResolutionScale(to: view)
+    requestDraw(in: view)
+  }
+
+  func handleLayout(in view: MTKView) {
+    guard view.bounds.width > 0, view.bounds.height > 0 else { return }
+    onViewportSizeChanged?(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
+    applyResolutionScale(to: view)
+    requestDraw(in: view)
   }
 
   func applyResolutionScale(to view: MTKView) {
+    guard view.bounds.width > 0, view.bounds.height > 0 else { return }
     let factor: CGFloat = isUsingHalfResolution ? 0.5 : 1.0
     #if os(iOS)
       let rawScale = view.traitCollection.displayScale
-      let nativeScale = rawScale > 0 ? rawScale : 2.0
+      let nativeScale = rawScale > 0 ? rawScale : 3.0
     #else
       let nativeScale = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
     #endif
@@ -106,13 +114,27 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     }
   }
 
+  func requestDraw(in view: MTKView) {
+    guard view.bounds.width > 0, view.bounds.height > 0 else { return }
+    #if os(iOS)
+      view.setNeedsDisplay()
+    #else
+      view.setNeedsDisplay(view.bounds)
+    #endif
+  }
+
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+    guard view.bounds.width > 0, view.bounds.height > 0 else { return }
     onViewportSizeChanged?(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
-    view.setNeedsDisplay(view.bounds)
+    requestDraw(in: view)
   }
 
   func draw(in view: MTKView) {
     guard
+      view.bounds.width > 0,
+      view.bounds.height > 0,
+      view.drawableSize.width >= 1,
+      view.drawableSize.height >= 1,
       let renderPass = view.currentRenderPassDescriptor,
       let drawable = view.currentDrawable,
       let commandBuffer = commandQueue.makeCommandBuffer(),
