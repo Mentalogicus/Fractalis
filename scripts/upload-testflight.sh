@@ -121,6 +121,17 @@ xcodebuild archive \
   CODE_SIGNING_ALLOWED=NO \
   ${EXTRA_ARCHIVE_FLAGS[@]+"${EXTRA_ARCHIVE_FLAGS[@]}"}
 
+# Sentry-Static is statically linked into Fractalis; Xcode synthesizes an unreferenced
+# dummy Frameworks/Sentry.framework stub for its privacy manifest (already declared in
+# App/Resources/PrivacyInfo.xcprivacy). Remove the unused stub before Cloud Signing export.
+APP_BIN="${ARCHIVE_PATH}/Products/Applications/Fractalis.app/Fractalis"
+STUB_FW="${ARCHIVE_PATH}/Products/Applications/Fractalis.app/Frameworks/Sentry.framework"
+if [ -d "${STUB_FW}" ] && ! otool -L "${APP_BIN}" | grep -q "Sentry.framework"; then
+  echo "▶ Removing unreferenced static Sentry.framework stub before export..."
+  rm -rf "${STUB_FW}"
+  rmdir "${ARCHIVE_PATH}/Products/Applications/Fractalis.app/Frameworks" 2>/dev/null || true
+fi
+
 if [ "${ARCHIVE_ONLY}" = true ]; then
   echo "✓ Release iOS archive succeeded: ${ARCHIVE_PATH}"
   exit 0
