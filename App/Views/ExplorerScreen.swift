@@ -301,31 +301,19 @@ struct JuliaOverlayBar: View {
   }
 
   private var presetMenu: some View {
-    #if os(iOS)
+    Menu {
+      presetMenuItems
+    } label: {
       presetPillLabel
-        .accessibilityHidden(true)
-        .overlay {
-          Menu {
-            presetMenuItems
-          } label: {
-            Color.clear
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-              .contentShape(Capsule())
-          }
-          .buttonStyle(.plain)
-          .menuIndicator(.hidden)
-          .accessibilityLabel("Julia preset, \(activePresetTitle)")
-        }
+    }
+    #if os(iOS)
+      .buttonStyle(.plain)
     #else
-      Menu {
-        presetMenuItems
-      } label: {
-        presetPillLabel
-      }
       .menuStyle(.borderlessButton)
-      .menuIndicator(.hidden)
-      .fixedSize()
     #endif
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .accessibilityLabel("Julia preset, \(activePresetTitle)")
   }
 
   @ViewBuilder
