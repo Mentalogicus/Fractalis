@@ -40,6 +40,11 @@ public struct DoubleFloat: Codable, Hashable, Sendable {
     return DoubleFloat(hi: sum, lo: err)
   }
 
+  /// High-precision difference `self - other` preserving tiny deltas at deep zoom.
+  public func difference(from other: DoubleFloat) -> Double {
+    (hi - other.hi) + (lo - other.lo)
+  }
+
   public func clamped(to range: ClosedRange<Double>) -> DoubleFloat {
     let value = doubleValue
     if value < range.lowerBound {

@@ -47,30 +47,50 @@ struct RenderSnapshot: Equatable {
   var isInteracting: Bool
 }
 
-private struct EscapeCacheKey: Equatable {
+struct EscapeCacheKey: Equatable {
   var fractal: FractalKind
-  var viewport: ViewportState
+  var centerReal: DoubleFloat
+  var centerImag: DoubleFloat
+  var zoom: Double
   var maxIterations: Int
   var juliaReal: Double
   var juliaImag: Double
   var width: Int
   var height: Int
+
+  func matchesPanInvariants(_ other: EscapeCacheKey) -> Bool {
+    fractal == other.fractal
+      && zoom == other.zoom
+      && maxIterations == other.maxIterations
+      && juliaReal == other.juliaReal
+      && juliaImag == other.juliaImag
+      && width == other.width
+      && height == other.height
+  }
+}
+
+struct EscapePassParameters {
+  var centerReal: DoubleFloat
+  var centerImag: DoubleFloat
+  var scale: Double
 }
 
 @MainActor
 final class FractalMetalRenderer: NSObject, MTKViewDelegate {
-  private let device: MTLDevice
-  private let commandQueue: MTLCommandQueue
-  private let escapePipelineState: MTLRenderPipelineState
-  private let colorPipelineState: MTLRenderPipelineState
+  let device: MTLDevice
+  let commandQueue: MTLCommandQueue
+  let escapePipelineState: MTLRenderPipelineState
+  let colorPipelineState: MTLRenderPipelineState
 
   var snapshot: RenderSnapshot
   var onSharpeningChanged: ((Bool) -> Void)?
   var onViewportSizeChanged: ((Size2D) -> Void)?
   var onAdvancePaletteCycle: ((Double) -> Double)?
 
-  private var escapeFieldTexture: MTLTexture?
-  private var cachedEscapeKey: EscapeCacheKey?
+  var escapeTextures: [MTLTexture] = []
+  var activeTextureIndex = 0
+  var cachedEscapeKey: EscapeCacheKey?
+
   private var lastFrameDurationMs: Double = 0
   private var isUsingHalfResolution = false
   private var sharpeningIndicatorVisible = false
@@ -198,7 +218,7 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       view.bounds.height > 0,
       texW >= 1,
       texH >= 1,
-      let escapeTexture = ensureEscapeTexture(width: texW, height: texH),
+      ensureEscapeTextures(width: texW, height: texH),
       let renderPass = view.currentRenderPassDescriptor,
       let drawable = view.currentDrawable,
       let commandBuffer = commandQueue.makeCommandBuffer()
@@ -215,30 +235,11 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       }
     }
 
-    let currentKey = EscapeCacheKey(
-      fractal: snapshot.fractal,
-      viewport: snapshot.viewport,
-      maxIterations: snapshot.maxIterations,
-      juliaReal: snapshot.juliaReal,
-      juliaImag: snapshot.juliaImag,
-      width: texW,
-      height: texH
-    )
+    let ranEscapePass = updateEscapeFieldIfNeeded(in: commandBuffer, width: texW, height: texH)
+    let activeTexture = escapeTextures[activeTextureIndex]
+    encodeColorPass(into: commandBuffer, renderPass: renderPass, escapeTexture: activeTexture)
 
-    let needsEscapePass = cachedEscapeKey != currentKey
-    if needsEscapePass {
-      encodeEscapePass(
-        into: commandBuffer,
-        target: escapeTexture,
-        width: Double(texW),
-        height: Double(texH)
-      )
-      cachedEscapeKey = currentKey
-    }
-
-    encodeColorPass(into: commandBuffer, renderPass: renderPass, escapeTexture: escapeTexture)
-
-    if needsEscapePass {
+    if ranEscapePass {
       let startTime = CACurrentMediaTime()
       scheduleSharpeningIndicator()
       commandBuffer.addCompletedHandler { [weak self] _ in
@@ -251,105 +252,6 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
 
     commandBuffer.present(drawable)
     commandBuffer.commit()
-  }
-
-  private func ensureEscapeTexture(width: Int, height: Int) -> MTLTexture? {
-    if let existing = escapeFieldTexture, existing.width == width, existing.height == height {
-      return existing
-    }
-    let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-      pixelFormat: .rg32Float,
-      width: width,
-      height: height,
-      mipmapped: false
-    )
-    descriptor.usage = [.renderTarget, .shaderRead]
-    descriptor.storageMode = .private
-    guard let texture = device.makeTexture(descriptor: descriptor) else {
-      return nil
-    }
-    escapeFieldTexture = texture
-    cachedEscapeKey = nil
-    return texture
-  }
-
-  private func encodeEscapePass(
-    into commandBuffer: MTLCommandBuffer,
-    target: MTLTexture,
-    width: Double,
-    height: Double
-  ) {
-    let pass = MTLRenderPassDescriptor()
-    pass.colorAttachments[0].texture = target
-    pass.colorAttachments[0].loadAction = .dontCare
-    pass.colorAttachments[0].storeAction = .store
-
-    guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-    var uniforms = makeEscapeUniforms(drawableWidth: width, drawableHeight: height)
-    encoder.setRenderPipelineState(escapePipelineState)
-    encoder.setFragmentBytes(&uniforms, length: MemoryLayout<EscapeShaderUniforms>.stride, index: 0)
-    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-    encoder.endEncoding()
-  }
-
-  private func encodeColorPass(
-    into commandBuffer: MTLCommandBuffer,
-    renderPass: MTLRenderPassDescriptor,
-    escapeTexture: MTLTexture
-  ) {
-    guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass) else { return }
-    var uniforms = makeColorUniforms()
-    encoder.setRenderPipelineState(colorPipelineState)
-    encoder.setFragmentTexture(escapeTexture, index: 0)
-    encoder.setFragmentBytes(&uniforms, length: MemoryLayout<ColorShaderUniforms>.stride, index: 0)
-    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-    encoder.endEncoding()
-  }
-
-  private func makeEscapeUniforms(drawableWidth: Double, drawableHeight: Double) -> EscapeShaderUniforms {
-    let scale = FractalMath.unitsPerPoint(
-      viewportSize: Size2D(width: drawableWidth, height: drawableHeight),
-      zoom: snapshot.viewport.zoom
-    )
-    let centerRe = snapshot.viewport.centerReal.float32Pair
-    let centerIm = snapshot.viewport.centerImag.float32Pair
-    let scalePair = DoubleFloat(scale).float32Pair
-    let juliaRe = DoubleFloat(snapshot.juliaReal).float32Pair
-    let juliaIm = DoubleFloat(snapshot.juliaImag).float32Pair
-
-    return EscapeShaderUniforms(
-      centerRealHi: centerRe.hi,
-      centerRealLo: centerRe.lo,
-      centerImagHi: centerIm.hi,
-      centerImagLo: centerIm.lo,
-      scaleHi: scalePair.hi,
-      scaleLo: scalePair.lo,
-      juliaRealHi: juliaRe.hi,
-      juliaRealLo: juliaRe.lo,
-      juliaImagHi: juliaIm.hi,
-      juliaImagLo: juliaIm.lo,
-      viewportWidth: Float(drawableWidth),
-      viewportHeight: Float(drawableHeight),
-      maxIterations: UInt32(max(1, snapshot.maxIterations)),
-      fractalKind: snapshot.fractal == .julia ? 1 : 0
-    )
-  }
-
-  private func makeColorUniforms() -> ColorShaderUniforms {
-    let palette = snapshot.palette.activePalette
-    let interior = snapshot.palette.resolvedInteriorColor
-    return ColorShaderUniforms(
-      paletteOffset: Float(snapshot.palette.offset),
-      paletteDensity: Float(snapshot.palette.density),
-      isSmoothColoring: snapshot.palette.coloringMode == .smooth ? 1 : 0,
-      padding0: 0,
-      stop0: Self.simdColor(palette.stop0),
-      stop1: Self.simdColor(palette.stop1),
-      stop2: Self.simdColor(palette.stop2),
-      stop3: Self.simdColor(palette.stop3),
-      stop4: Self.simdColor(palette.stop4),
-      interiorColor: Self.simdColor(interior)
-    )
   }
 
   private func scheduleSharpeningIndicator() {
@@ -372,9 +274,5 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       sharpeningIndicatorVisible = false
       onSharpeningChanged?(false)
     }
-  }
-
-  private static func simdColor(_ color: FractalisCore.RGBColor) -> SIMD4<Float> {
-    SIMD4<Float>(Float(color.r), Float(color.g), Float(color.b), 1.0)
   }
 }
