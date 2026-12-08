@@ -40,19 +40,30 @@ struct ControlsPanel: View {
 
   private var controlsForm: some View {
     Form {
-      IterationsControl(viewModel: viewModel)
-        .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
+      if viewModel.state.activeFractal == .chaos {
+        ChaosPresetSection(viewModel: viewModel)
+          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
 
-      ColourControls(viewModel: viewModel)
-        .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
+        ChaosTransformSection(viewModel: viewModel)
+          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
 
-      if viewModel.state.activeFractal == .julia {
-        JuliaControls(viewModel: viewModel)
+        ColourControls(viewModel: viewModel)
+          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
+      } else {
+        IterationsControl(viewModel: viewModel)
+          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
+
+        ColourControls(viewModel: viewModel)
+          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
+
+        if viewModel.state.activeFractal == .julia {
+          JuliaControls(viewModel: viewModel)
+            .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
+        }
+
+        CoordinatesCard(viewModel: viewModel)
           .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
       }
-
-      CoordinatesCard(viewModel: viewModel)
-        .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
     }
     .formStyle(.grouped)
     #if os(iOS)

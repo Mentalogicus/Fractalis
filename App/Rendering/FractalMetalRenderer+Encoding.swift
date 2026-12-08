@@ -232,7 +232,7 @@ extension FractalMetalRenderer {
     )
   }
 
-  private func makeColorUniforms(
+  func makeColorUniforms(
     drawableWidth: Float,
     drawableHeight: Float,
     preview: PreviewTransform
@@ -263,5 +263,35 @@ extension FractalMetalRenderer {
 
   private static func simdColor(_ color: FractalisCore.RGBColor) -> SIMD4<Float> {
     SIMD4<Float>(Float(color.r), Float(color.g), Float(color.b), 1.0)
+  }
+
+  func scheduleSharpeningIndicator() {
+    sharpeningDelayTask?.cancel()
+    sharpeningDelayTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(150))
+      guard !Task.isCancelled, let self else { return }
+      if !self.sharpeningIndicatorVisible {
+        self.sharpeningIndicatorVisible = true
+        self.onSharpeningChanged?(true)
+      }
+    }
+  }
+
+  func clearSharpeningIndicator() {
+    sharpeningDelayTask?.cancel()
+    sharpeningDelayTask = nil
+    if sharpeningIndicatorVisible {
+      sharpeningIndicatorVisible = false
+      onSharpeningChanged?(false)
+    }
+  }
+
+  func handleFrameCompleted(durationMs: Double, wasIncrementalPan: Bool) {
+    if !snapshot.viewport.isDeepZoom {
+      resolutionPolicy.recordPassDuration(durationMs, wasIncrementalPan: wasIncrementalPan)
+    }
+    if inFlightDeepKey == nil {
+      clearSharpeningIndicator()
+    }
   }
 }

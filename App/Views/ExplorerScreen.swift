@@ -70,6 +70,14 @@ struct ExplorerScreen: View {
         ControlsPanel(viewModel: viewModel, showsCloseButton: false)
           .inspectorColumnWidth(min: 280, ideal: 300, max: 340)
       }
+      .sheet(
+        isPresented: Binding(
+          get: { viewModel.isChaosInfoSheetPresented },
+          set: { viewModel.isChaosInfoSheetPresented = $0 }
+        )
+      ) {
+        ChaosInfoSheet()
+      }
     }
     .tint(DesignTokens.Colors.primary)
   }
@@ -112,6 +120,14 @@ struct ExplorerScreen: View {
     viewModel.state.activeFractal == .julia && !viewModel.state.isControlsOpen && !viewModel.state.isPaletteBarOpen
   }
 
+  private var showsChaosOverlay: Bool {
+    viewModel.state.activeFractal == .chaos && !viewModel.state.isControlsOpen && !viewModel.state.isPaletteBarOpen
+  }
+
+  private var showsChaosFrames: Bool {
+    viewModel.state.activeFractal == .chaos && viewModel.state.isEditingChaosFrames
+  }
+
   private var explorerCanvasArea: some View {
     GeometryReader { screenProxy in
       let isWideLayout = screenProxy.size.width >= 560 || isCompactHeight
@@ -122,6 +138,11 @@ struct ExplorerScreen: View {
         ZStack {
           FractalCanvas(viewModel: viewModel)
             .ignoresSafeArea()
+
+          if showsChaosFrames {
+            ChaosCopyFramesOverlay(viewModel: viewModel)
+              .ignoresSafeArea()
+          }
 
           if showsLinkedMode {
             LinkedCrosshairReticle(viewModel: viewModel)
@@ -160,67 +181,95 @@ struct ExplorerScreen: View {
       Spacer(minLength: 0)
 
       if isWideLayout {
-        HStack(alignment: .bottom, spacing: DesignTokens.Spacing.md) {
-          ZoomReadout(
-            formattedZoom: viewModel.formattedZoom,
-            isSharpening: viewModel.isSharpening,
-            deepRenderProgress: viewModel.deepRenderProgress
-          )
-
-          Spacer(minLength: 0)
-
-          if showsPaletteOverlay {
-            PaletteOverlayBar(
-              viewModel: viewModel,
-              usesSideBySideSliders: isCompactHeight,
-              onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
-            )
-            .frame(maxWidth: isCompactHeight ? 600 : 440)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-          } else if showsJuliaOverlay {
-            JuliaOverlayBar(
-              viewModel: viewModel,
-              usesSideBySideSliders: isCompactHeight
-            )
-            .frame(maxWidth: isCompactHeight ? 590 : 440)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-          }
-
-          Spacer(minLength: 0)
-
-          bottomRightButtons
-        }
-        .padding(.horizontal, DesignTokens.Spacing.md)
+        wideBottomOverlay
       } else {
-        HStack(alignment: .center) {
-          ZoomReadout(
-            formattedZoom: viewModel.formattedZoom,
-            isSharpening: viewModel.isSharpening,
-            deepRenderProgress: viewModel.deepRenderProgress
-          )
-          Spacer(minLength: 0)
-          bottomRightButtons
-        }
-        .padding(.horizontal, DesignTokens.Spacing.md)
-
-        if showsPaletteOverlay {
-          PaletteOverlayBar(
-            viewModel: viewModel,
-            usesSideBySideSliders: false,
-            onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
-          )
-          .padding(.horizontal, DesignTokens.Spacing.md)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-        } else if showsJuliaOverlay {
-          JuliaOverlayBar(viewModel: viewModel, usesSideBySideSliders: false)
-            .padding(.horizontal, DesignTokens.Spacing.md)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
+        compactBottomOverlay
       }
     }
     .padding(.bottom, isCompactHeight ? DesignTokens.Spacing.sm : DesignTokens.Spacing.md)
     .animation(.easeInOut(duration: 0.2), value: showsJuliaOverlay)
+    .animation(.easeInOut(duration: 0.2), value: showsChaosOverlay)
     .animation(.easeInOut(duration: 0.2), value: showsPaletteOverlay)
+    .animation(.easeInOut(duration: 0.18), value: viewModel.isChaosLegendVisible)
+  }
+
+  private var wideBottomOverlay: some View {
+    HStack(alignment: .bottom, spacing: DesignTokens.Spacing.md) {
+      ZoomReadout(
+        formattedZoom: viewModel.formattedZoom,
+        isSharpening: viewModel.isSharpening,
+        deepRenderProgress: viewModel.deepRenderProgress
+      )
+
+      Spacer(minLength: 0)
+
+      if showsPaletteOverlay {
+        PaletteOverlayBar(
+          viewModel: viewModel,
+          usesSideBySideSliders: isCompactHeight,
+          onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
+        )
+        .frame(maxWidth: isCompactHeight ? 600 : 440)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+      } else if showsJuliaOverlay {
+        JuliaOverlayBar(viewModel: viewModel, usesSideBySideSliders: isCompactHeight)
+          .frame(maxWidth: isCompactHeight ? 590 : 440)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      } else if showsChaosOverlay {
+        chaosOverlayStack
+          .frame(maxWidth: isCompactHeight ? 540 : 440)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
+
+      Spacer(minLength: 0)
+
+      bottomRightButtons
+    }
+    .padding(.horizontal, DesignTokens.Spacing.md)
+  }
+
+  @ViewBuilder
+  private var compactBottomOverlay: some View {
+    HStack(alignment: .center) {
+      ZoomReadout(
+        formattedZoom: viewModel.formattedZoom,
+        isSharpening: viewModel.isSharpening,
+        deepRenderProgress: viewModel.deepRenderProgress
+      )
+      Spacer(minLength: 0)
+      bottomRightButtons
+    }
+    .padding(.horizontal, DesignTokens.Spacing.md)
+
+    if showsPaletteOverlay {
+      PaletteOverlayBar(
+        viewModel: viewModel,
+        usesSideBySideSliders: false,
+        onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
+      )
+      .padding(.horizontal, DesignTokens.Spacing.md)
+      .transition(.move(edge: .bottom).combined(with: .opacity))
+    } else if showsJuliaOverlay {
+      JuliaOverlayBar(viewModel: viewModel, usesSideBySideSliders: false)
+        .padding(.horizontal, DesignTokens.Spacing.md)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    } else if showsChaosOverlay {
+      chaosOverlayStack
+        .padding(.horizontal, DesignTokens.Spacing.md)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+  }
+
+  private var chaosOverlayStack: some View {
+    VStack(spacing: DesignTokens.Spacing.sm) {
+      if showsChaosFrames && viewModel.isChaosLegendVisible {
+        ChaosFrameLegendPill {
+          viewModel.toggleChaosLegend()
+        }
+        .transition(.scale(scale: 0.94).combined(with: .opacity))
+      }
+      ChaosOverlayBar(viewModel: viewModel)
+    }
   }
 
   private var bottomRightButtons: some View {
@@ -240,17 +289,51 @@ struct ExplorerScreen: View {
 
 struct FractalSwitcher: View {
   @Binding var activeFractal: FractalKind
+  @Namespace private var selectionNamespace
 
   var body: some View {
-    Picker("Fractal", selection: $activeFractal) {
-      ForEach(FractalKind.allCases, id: \.self) { kind in
-        Text(LocalizedStringKey(kind.displayName))
-          .tag(kind)
+    #if os(iOS)
+      HStack(spacing: 2) {
+        ForEach(FractalKind.allCases, id: \.self) { kind in
+          let isSelected = activeFractal == kind
+          Button {
+            withAnimation(.snappy(duration: 0.22)) {
+              activeFractal = kind
+            }
+          } label: {
+            Text(LocalizedStringKey(kind.displayName))
+              .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+              .lineLimit(1)
+              .fixedSize(horizontal: true, vertical: false)
+              .foregroundStyle(isSelected ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 6)
+              .background {
+                if isSelected {
+                  Capsule(style: .continuous)
+                    .fill(Color.white.opacity(0.16))
+                    .matchedGeometryEffect(id: "fractalSegment", in: selectionNamespace)
+                }
+              }
+          }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
       }
-    }
-    .pickerStyle(.segmented)
-    .labelsHidden()
-    .frame(minWidth: 212, idealWidth: 216)
+      .padding(3)
+      .glassEffect(.regular, in: .capsule)
+      .fixedSize(horizontal: true, vertical: false)
+    #else
+      Picker("Fractal", selection: $activeFractal) {
+        ForEach(FractalKind.allCases, id: \.self) { kind in
+          Text(LocalizedStringKey(kind.displayName))
+            .tag(kind)
+        }
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .frame(minWidth: 232, idealWidth: 244)
+    #endif
   }
 }
 

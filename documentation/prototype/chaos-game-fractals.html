@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fractalis — Feature 6: Interactive Chaos Game Builder Prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    body {
+      min-height: 100vh;
+      background: var(--color-background);
+      color: var(--color-text-primary);
+    }
+
+    .page {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: var(--spacing-md);
+      padding-bottom: var(--spacing-md);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .eyebrow { color: var(--color-primary); font-weight: 600; }
+    .subtitle { color: var(--color-text-secondary); max-width: 740px; margin-top: 4px; }
+    .back-link { color: var(--color-primary); text-decoration: none; font-weight: 500; }
+    .back-link:hover { text-decoration: underline; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) 360px;
+      gap: var(--spacing-lg);
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .stage-shell {
+      position: relative;
+      height: 650px;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      background: #06040D;
+      box-shadow: 0 18px 44px var(--surface-shadow-strong);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    canvas#chaosCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    svg#framesOverlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    svg#framesOverlay.active { pointer-events: auto; }
+    svg#framesOverlay .frame-poly { cursor: grab; }
+    svg#framesOverlay .frame-poly:active { cursor: grabbing; }
+    svg#framesOverlay .handle-scale { cursor: nwse-resize; }
+    svg#framesOverlay .handle-rotate { cursor: grab; }
+    svg#framesOverlay .handle-shear { cursor: ew-resize; }
+
+    .top-bar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .glass-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      color: var(--color-text-primary);
+    }
+
+    .segmented { padding: 3px; gap: 2px; }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--color-text-secondary);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: color-mix(in srgb, var(--color-primary) 28%, transparent);
+      color: var(--color-text-primary);
+    }
+
+    .edit-hint {
+      position: absolute;
+      bottom: 74px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 16;
+      font-size: 12px;
+      color: var(--color-text-secondary);
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    .edit-hint.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .hint-close-btn {
+      border: 0;
+      background: transparent;
+      color: var(--color-text-secondary);
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 2px;
+      cursor: pointer;
+    }
+
+    .hint-close-btn:hover { color: var(--color-text-primary); }
+
+    .bottom-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .chaos-overlay-bar {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 22px;
+      background: color-mix(in srgb, var(--color-surface) 84%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      flex-wrap: wrap;
+    }
+
+    .preset-select {
+      background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
+      border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
+      color: var(--color-text-primary);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .mini-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+      background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+      color: var(--color-text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .mini-icon-btn.primary {
+      background: color-mix(in srgb, var(--color-primary) 28%, var(--color-surface));
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+
+    .mini-icon-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .frames-toggle-btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+      background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+      color: var(--color-text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .frames-toggle-btn.active {
+      background: color-mix(in srgb, var(--color-primary) 28%, var(--color-surface));
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+
+    .icon-btn-lg {
+      pointer-events: auto;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+      background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+      backdrop-filter: blur(20px);
+      color: var(--color-text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    /* Controls Panel Inspector */
+    .inspector {
+      border-radius: var(--radius-lg);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      padding: var(--spacing-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+      box-shadow: 0 12px 32px var(--surface-shadow);
+    }
+
+    .inspector-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: color-mix(in srgb, var(--color-background) 65%, var(--color-surface));
+      border: 1px solid var(--color-border);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--color-text-secondary);
+      white-space: nowrap;
+    }
+
+    .header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .header-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .rule-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .rule-pill.active {
+      border-color: var(--color-primary);
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+    }
+
+    .rule-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .pill-action-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px dashed color-mix(in srgb, var(--color-primary) 55%, transparent);
+      background: transparent;
+      color: var(--color-primary);
+      font-size: 15px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .pill-action-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      background: var(--color-background);
+      border: 1px solid var(--color-border);
+    }
+
+    .mode-btn {
+      border: 0;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 500;
+      background: transparent;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+    }
+
+    .slider-row { display: flex; flex-direction: column; gap: 2px; }
+    .slider-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .matrix-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+
+    details.raw-matrix summary {
+      font-size: 12px;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+      padding-top: 4px;
+    }
+
+    /* Full-view Info Sheet */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 4, 13, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: var(--spacing-lg);
+      z-index: 100;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .info-sheet {
+      width: 100%;
+      max-width: 580px;
+      max-height: 88vh;
+      overflow-y: auto;
+      border-radius: var(--radius-lg);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      padding: var(--spacing-lg);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--color-border);
+      padding-bottom: 12px;
+    }
+
+    .info-card {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: color-mix(in srgb, var(--color-background) 70%, var(--color-surface));
+      border: 1px solid var(--color-border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .info-card p { color: var(--color-text-secondary); margin: 0; }
+
+    .formula-box {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--color-background);
+      border: 1px solid var(--color-border);
+      color: var(--color-primary);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div>
+        <span class="text-caption eyebrow">Feature 6 Prototype &middot; Interactive Copy-Frame Builder</span>
+        <h1 class="text-title">Build Your Own Chaos Game Fractal</h1>
+        <p class="text-body subtitle">
+          Each coloured box is a &ldquo;photocopy lens&rdquo; placing a shrunken copy of the dashed outer frame. <strong>Drag any box</strong> to move it, drag its <strong>corner handle</strong> to resize, drag its <strong>top stem</strong> to rotate, or tap <strong>+</strong> to invent your own fractal from scratch!
+        </p>
+      </div>
+      <a class="text-caption back-link" href="index.html">&larr; Back to Prototype Index</a>
+    </header>
+
+    <section class="workspace">
+      <div class="stage-shell" id="stageShell">
+        <canvas id="chaosCanvas"></canvas>
+        <svg id="framesOverlay" class="active"></svg>
+
+        <div class="top-bar">
+          <div class="glass-pill segmented" role="tablist">
+            <button class="seg-btn" type="button">Mandelbrot</button>
+            <button class="seg-btn" type="button">Julia</button>
+            <button class="seg-btn active" type="button">Chaos</button>
+          </div>
+          <div class="glass-pill" style="padding: 5px 10px; gap: 10px; font-size: 13px;">
+            <span style="opacity:0.45">&#8630;</span>
+            <span style="color:var(--color-primary)">&#8634;</span>
+            <span style="color:var(--color-primary)">&#9776;</span>
+          </div>
+        </div>
+
+        <div class="glass-pill edit-hint visible" id="editHint">
+          <span><span style="color:var(--color-primary)">&#9679;</span> Resize &nbsp;&middot;&nbsp; <span style="color:#FBBF24">&#9670;</span> Shear &nbsp;&middot;&nbsp; &#9675; Rotate</span>
+          <button class="hint-close-btn" id="hideHintBtn" type="button" title="Hide legend" aria-label="Hide legend">&times;</button>
+        </div>
+
+        <div class="bottom-bar">
+          <div class="glass-pill text-numeric">1.0&times;</div>
+
+          <div class="chaos-overlay-bar">
+            <select id="presetSelect" class="preset-select" aria-label="Chaos preset">
+              <option value="customSandbox" selected>Custom Sandbox</option>
+              <option value="barnsleyFern">Barnsley Fern</option>
+              <option value="sierpinskiTriangle">Sierpi&#324;ski Triangle</option>
+              <option value="mapleLeaf">Maple Leaf</option>
+              <option value="spiralGalaxy">Spiral Galaxy</option>
+              <option value="fractalTree">Fractal Tree</option>
+            </select>
+
+            <button class="frames-toggle-btn active" id="editFramesBtn" type="button" title="Toggle on-canvas Copy Frames">
+              &#9635; Edit Frames
+            </button>
+
+            <button class="mini-icon-btn primary" id="barAddBtn" type="button" title="Add copy transform">+</button>
+            <button class="mini-icon-btn" id="barRemoveBtn" type="button" title="Remove selected transform">&minus;</button>
+            <button class="mini-icon-btn" id="toggleHintBtn" type="button" title="Show / hide handle legend">?</button>
+
+            <button class="mini-icon-btn primary" id="barRandomBtn" type="button" title="Generate random Chaos fractal">&#127922;</button>
+            <button class="mini-icon-btn" id="playPauseBtn" type="button" title="Play / Pause">&#10074;&#10074;</button>
+            <button class="mini-icon-btn" id="replayBtn" type="button" title="Replay">&#8634;</button>
+
+            <span class="text-numeric" id="pointsReadout" style="min-width: 68px; text-align: right; color: var(--color-text-secondary);">250k</span>
+          </div>
+
+          <button class="icon-btn-lg" type="button" title="Colour Palettes">&#127912;</button>
+        </div>
+      </div>
+
+      <!-- Controls Panel -->
+      <aside class="inspector">
+        <div class="section-head">
+          <h2 class="text-heading">Chaos Game</h2>
+          <div class="header-actions">
+            <button class="header-icon-btn" id="panelRandomBtn" type="button" title="Randomize">&#127922;</button>
+            <button class="header-icon-btn" id="openInfoBtn" type="button" title="How Chaos Game works">i</button>
+            <button class="header-icon-btn" id="resetPresetBtn" type="button" title="Reset">&#8634;</button>
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <span class="section-title">Appearance &amp; Density</span>
+          <div class="mode-switch">
+            <button class="mode-btn" id="modeDensityBtn" type="button">Density</button>
+            <button class="mode-btn active" id="modeTransformBtn" type="button">By Transform</button>
+          </div>
+          <div class="slider-row">
+            <div class="slider-meta">
+              <span style="color:var(--color-text-secondary)">Point budget</span>
+              <span class="text-numeric" id="budgetLabel">250k</span>
+            </div>
+            <input class="fractalis-slider" id="budgetSlider" type="range" min="50000" max="600000" step="50000" value="250000">
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <div class="section-head">
+            <span class="section-title">Transforms</span>
+            <span class="text-caption" id="ruleRoleLabel" style="color:var(--color-primary); white-space:nowrap;">f1 &middot; Copy 1</span>
+          </div>
+
+          <div class="pill-row" id="rulePills"></div>
+
+          <div class="slider-row">
+            <div class="slider-meta">
+              <span style="color:var(--color-text-secondary)">Probability (p)</span>
+              <span class="text-numeric" id="probLabel">50.0%</span>
+            </div>
+            <input class="fractalis-slider" id="probSlider" type="range" min="0.02" max="0.95" step="0.01" value="0.50">
+          </div>
+
+          <div class="matrix-grid" id="geoSliders"></div>
+
+          <details class="raw-matrix">
+            <summary>Raw Matrix (a&ndash;f)</summary>
+            <div class="text-numeric" id="rawMatrixReadout" style="margin-top:8px; color:var(--color-text-secondary); font-size:11px; line-height:1.6;"></div>
+          </details>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Full-view Chaos Game Info Sheet -->
+  <div class="modal-backdrop" id="infoModal" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
+    <div class="info-sheet">
+      <div class="sheet-head">
+        <div>
+          <span class="text-caption eyebrow">Chaos Game Guide</span>
+          <h2 class="text-heading" id="infoTitle" style="margin-top:2px;">The Photocopy Machine Intuition</h2>
+        </div>
+        <button class="mini-icon-btn" id="closeInfoBtn" type="button" aria-label="Close guide">&times;</button>
+      </div>
+
+      <div class="info-card">
+        <h3 class="text-body" style="font-weight:600;">Why changing one box changes everything</h3>
+        <p class="text-caption">
+          Think of a photocopy machine with multiple lenses (<code>f1</code>, <code>f2</code>, <code>f3</code>&hellip;). Each coloured box shows where that lens stamps a shrunken copy of the <strong>entire</strong> dashed reference frame. Because every lens photocopies the combined output of <em>all</em> lenses over and over, moving or twisting one box ripples recursively through every scale &mdash; just like mirrors facing mirrors!
+        </p>
+      </div>
+
+      <div class="info-card">
+        <h3 class="text-body" style="font-weight:600;">Build your own fractal in 3 steps</h3>
+        <p class="text-caption">
+          1. Pick <strong>Custom Sandbox</strong> (or any preset) and turn on <strong>Edit Frames</strong>.<br>
+          2. <strong>Drag</strong> a box to move it, pull its <strong>corner handle</strong> to scale, or pull its <strong>top stem</strong> to rotate.<br>
+          3. Tap <strong>+</strong> to drop another copy lens (up to 8) and watch new spirals, leaves, or crystals emerge!
+        </p>
+      </div>
+
+      <div class="info-card">
+        <h3 class="text-body" style="font-weight:600;">Under the hood (Affine IFS &amp; Markov Chain)</h3>
+        <div class="formula-box">x' = a&middot;x + b&middot;y + e &nbsp;&nbsp;&nbsp; y' = c&middot;x + d&middot;y + f</div>
+        <p class="text-caption">
+          Each step picks a transform randomly using weight <code>p</code>, applies its affine scale/rotation/shear/shift to the current point, and plots it. Keeping scale below <code>1.0</code> guarantees the points converge onto a unique fractal attractor.
+        </p>
+      </div>
+
+      <button class="PrimaryButton" id="doneInfoBtn" type="button" style="width:100%;">Got it</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const ruleColors = [
+        [56, 189, 248],
+        [139, 92, 246],
+        [110, 231, 168],
+        [244, 114, 182],
+        [251, 191, 36],
+        [248, 113, 113],
+        [52, 211, 153],
+        [167, 139, 250]
+      ];
+
+      const nebulaStops = [
+        [0.00, [11, 9, 21]],
+        [0.24, [61, 30, 122]],
+        [0.50, [139, 92, 246]],
+        [0.74, [56, 189, 248]],
+        [0.95, [245, 233, 255]]
+      ];
+
+      function sampleNebula(t) {
+        const clamped = Math.max(0, Math.min(0.95, t * 0.95));
+        for (let i = 0; i < nebulaStops.length - 1; i++) {
+          const [t0, c0] = nebulaStops[i];
+          const [t1, c1] = nebulaStops[i + 1];
+          if (clamped >= t0 && clamped <= t1) {
+            const u = (clamped - t0) / (t1 - t0);
+            return [c0[0] + (c1[0] - c0[0]) * u, c0[1] + (c1[1] - c0[1]) * u, c0[2] + (c1[2] - c0[2]) * u];
+          }
+        }
+        return nebulaStops[nebulaStops.length - 1][1];
+      }
+
+      const PRESETS = {
+        customSandbox: {
+          center: [0.0, 0.0], span: 2.8, refCenter: [0.0, 0.0], refHalf: 1.0,
+          rules: [
+            { name: "Copy 1", a: 0.50, b: -0.14, c: 0.14, d: 0.50, e: -0.45, f: 0.10, w: 0.34 },
+            { name: "Copy 2", a: 0.50, b: 0.14, c: -0.14, d: 0.50, e: 0.45, f: 0.10, w: 0.34 },
+            { name: "Copy 3", a: 0.46, b: 0.00, c: 0.00, d: 0.46, e: 0.00, f: -0.45, w: 0.32 }
+          ]
+        },
+        barnsleyFern: {
+          center: [0.0, 5.0], span: 11.4, refCenter: [0.0, 5.0], refHalf: 5.0,
+          rules: [
+            { name: "Stem", a: 0.00, b: 0.00, c: 0.00, d: 0.16, e: 0.00, f: 0.00, w: 0.01 },
+            { name: "Main Frond", a: 0.85, b: 0.04, c: -0.04, d: 0.85, e: 0.00, f: 1.60, w: 0.85 },
+            { name: "Left Leaflet", a: 0.20, b: -0.26, c: 0.23, d: 0.22, e: 0.00, f: 1.60, w: 0.07 },
+            { name: "Right Leaflet", a: -0.15, b: 0.28, c: 0.26, d: 0.24, e: 0.00, f: 0.44, w: 0.07 }
+          ]
+        },
+        sierpinskiTriangle: {
+          center: [0.0, 0.0], span: 2.4, refCenter: [0.0, 0.0], refHalf: 1.0,
+          rules: [
+            { name: "Bottom-Left", a: 0.50, b: 0.00, c: 0.00, d: 0.50, e: -0.50, f: -0.433, w: 0.333 },
+            { name: "Bottom-Right", a: 0.50, b: 0.00, c: 0.00, d: 0.50, e: 0.50, f: -0.433, w: 0.333 },
+            { name: "Apex", a: 0.50, b: 0.00, c: 0.00, d: 0.50, e: 0.00, f: 0.433, w: 0.334 }
+          ]
+        },
+        mapleLeaf: {
+          center: [0.0, 0.0], span: 5.4, refCenter: [0.0, 0.0], refHalf: 2.4,
+          rules: [
+            { name: "Stem", a: 0.14, b: 0.01, c: 0.00, d: 0.51, e: -0.08, f: -1.31, w: 0.10 },
+            { name: "Left Lobe", a: 0.43, b: 0.52, c: -0.45, d: 0.50, e: 1.49, f: -0.75, w: 0.35 },
+            { name: "Right Lobe", a: 0.45, b: -0.49, c: 0.47, d: 0.47, e: -1.62, f: -0.74, w: 0.35 },
+            { name: "Crown", a: 0.49, b: 0.00, c: 0.00, d: 0.51, e: 0.02, f: 1.62, w: 0.20 }
+          ]
+        },
+        spiralGalaxy: {
+          center: [0.0, 0.0], span: 4.2, refCenter: [0.0, 0.0], refHalf: 1.8,
+          rules: [
+            { name: "Spiral Arm", a: 0.80, b: -0.38, c: 0.38, d: 0.80, e: 0.25, f: 0.10, w: 0.85 },
+            { name: "Counter Seed", a: -0.20, b: 0.28, c: -0.28, d: -0.20, e: -0.85, f: -0.35, w: 0.15 }
+          ]
+        },
+        fractalTree: {
+          center: [0.0, 0.55], span: 1.7, refCenter: [0.0, 0.55], refHalf: 0.72,
+          rules: [
+            { name: "Trunk", a: 0.04, b: 0.00, c: 0.00, d: 0.45, e: 0.00, f: 0.00, w: 0.08 },
+            { name: "Left Branch", a: 0.42, b: -0.42, c: 0.42, d: 0.42, e: 0.00, f: 0.40, w: 0.38 },
+            { name: "Right Branch", a: 0.42, b: 0.42, c: -0.42, d: 0.42, e: 0.00, f: 0.40, w: 0.38 },
+            { name: "Crown", a: 0.15, b: 0.00, c: 0.00, d: 0.45, e: 0.00, f: 0.45, w: 0.16 }
+          ]
+        }
+      };
+
+      // Lossless affine <-> geometric decomposition
+      function decompose(r) {
+        const rot = Math.atan2(r.c, r.a);
+        const sx = Math.hypot(r.a, r.c);
+        const cosR = Math.cos(rot), sinR = Math.sin(rot);
+        const shear = r.b * cosR + r.d * sinR;
+        const sy = -r.b * sinR + r.d * cosR;
+        return { scaleX: sx, scaleY: sy, rotDeg: rot * 180 / Math.PI, shear, shiftX: r.e, shiftY: r.f };
+      }
+
+      function applyGeo(r, g) {
+        const rad = g.rotDeg * Math.PI / 180;
+        const cosR = Math.cos(rad), sinR = Math.sin(rad);
+        r.a = g.scaleX * cosR;
+        r.c = g.scaleX * sinR;
+        r.b = g.shear * cosR - g.scaleY * sinR;
+        r.d = g.shear * sinR + g.scaleY * cosR;
+        r.e = g.shiftX;
+        r.f = g.shiftY;
+      }
+
+      let presetKey = "customSandbox";
+      let rules = [];
+      let selectedIdx = 0;
+      let isEditingFrames = true;
+      let isHintVisible = true;
+      let coloringMode = "transform";
+      let pointBudget = 250000;
+      let plottedPoints = 0;
+      let isPlaying = true;
+      let x = 0, y = 0;
+
+      const canvas = document.getElementById("chaosCanvas");
+      const ctx = canvas.getContext("2d");
+      const svg = document.getElementById("framesOverlay");
+      let width = 0, height = 0;
+      let densityBuf, ruleSumBuf;
+
+      function worldToPx(wx, wy) {
+        const p = PRESETS[presetKey];
+        const scale = Math.min(width, height) / p.span;
+        return [width * 0.5 + (wx - p.center[0]) * scale, height * 0.5 - (wy - p.center[1]) * scale];
+      }
+
+      function pxToWorld(px, py) {
+        const p = PRESETS[presetKey];
+        const scale = Math.min(width, height) / p.span;
+        return [p.center[0] + (px - width * 0.5) / scale, p.center[1] + (height * 0.5 - py) / scale];
+      }
+
+      function mapPoint(r, wx, wy) {
+        return [r.a * wx + r.b * wy + r.e, r.c * wx + r.d * wy + r.f];
+      }
+
+      function normalizedProbs() {
+        const total = rules.reduce((s, r) => s + Math.max(0.001, r.w), 0);
+        return rules.map(r => Math.max(0.001, r.w) / total);
+      }
+
+      function loadPreset(key) {
+        presetKey = key;
+        rules = PRESETS[key].rules.map(r => ({ ...r }));
+        selectedIdx = 0;
+        if (key === "customSandbox") setEditingFrames(true);
+        renderRuleControls();
+        restartSimulation();
+        drawFramesOverlay();
+      }
+
+      function syncHintVisibility() {
+        const show = isEditingFrames && isHintVisible;
+        document.getElementById("editHint").classList.toggle("visible", show);
+        document.getElementById("toggleHintBtn").classList.toggle("primary", show);
+        document.getElementById("toggleHintBtn").style.display = isEditingFrames ? "inline-flex" : "none";
+      }
+
+      function setEditingFrames(on) {
+        isEditingFrames = on;
+        document.getElementById("editFramesBtn").classList.toggle("active", on);
+        svg.classList.toggle("active", on);
+        syncHintVisibility();
+        drawFramesOverlay();
+      }
+
+      function addRule() {
+        if (rules.length >= 8) return;
+        const p = PRESETS[presetKey];
+        const angle = rules.length * 1.1;
+        const offset = p.refHalf * 0.42;
+        const nx = p.refCenter[0] + Math.cos(angle) * offset;
+        const ny = p.refCenter[1] + Math.sin(angle) * offset;
+        // Center-adjusted shift so box sits nicely at (nx, ny)
+        const s = 0.45;
+        const e = nx - s * p.refCenter[0];
+        const f = ny - s * p.refCenter[1];
+        rules.push({ name: `Copy ${rules.length + 1}`, a: s, b: 0, c: 0, d: s, e, f, w: 0.25 });
+        selectedIdx = rules.length - 1;
+        renderRuleControls();
+        quickPreviewAndRestart(false);
+      }
+
+      function removeSelectedRule() {
+        if (rules.length <= 2) return;
+        rules.splice(selectedIdx, 1);
+        selectedIdx = Math.min(selectedIdx, rules.length - 1);
+        renderRuleControls();
+        quickPreviewAndRestart(false);
+      }
+
+      function resizeCanvas() {
+        width = canvas.width = Math.max(1, Math.floor(canvas.clientWidth));
+        height = canvas.height = Math.max(1, Math.floor(canvas.clientHeight));
+        densityBuf = new Uint32Array(width * height);
+        ruleSumBuf = new Uint8Array(width * height);
+        restartSimulation();
+        drawFramesOverlay();
+      }
+
+      function restartSimulation() {
+        if (!densityBuf) return;
+        densityBuf.fill(0);
+        ruleSumBuf.fill(0);
+        plottedPoints = 0;
+        x = 0; y = 0;
+        isPlaying = true;
+        document.getElementById("playPauseBtn").innerHTML = "&#10074;&#10074;";
+      }
+
+      function quickPreviewAndRestart(keepFast) {
+        if (!densityBuf) return;
+        densityBuf.fill(0);
+        ruleSumBuf.fill(0);
+        plottedPoints = 0;
+        x = 0; y = 0;
+        stepBatch(45000);
+        flushToCanvas();
+        drawFramesOverlay();
+        isPlaying = !keepFast;
+      }
+
+      function stepBatch(count) {
+        const probs = normalizedProbs();
+        const cdf = [];
+        let acc = 0;
+        for (const p of probs) { acc += p; cdf.push(acc); }
+
+        const p = PRESETS[presetKey];
+        const scale = Math.min(width, height) / p.span;
+        const cx = p.center[0], cy = p.center[1];
+        const hw = width * 0.5, hh = height * 0.5;
+
+        for (let i = 0; i < count; i++) {
+          const u = Math.random();
+          let ri = 0;
+          while (ri < cdf.length - 1 && u > cdf[ri]) ri++;
+          const r = rules[ri];
+          const nx = r.a * x + r.b * y + r.e;
+          const ny = r.c * x + r.d * y + r.f;
+          if (!Number.isFinite(nx) || !Number.isFinite(ny) || Math.abs(nx) > 1e4 || Math.abs(ny) > 1e4) {
+            x = 0; y = 0; continue;
+          }
+          x = nx; y = ny;
+          if (plottedPoints + i < 20) continue;
+          const px = Math.floor(hw + (x - cx) * scale);
+          const py = Math.floor(hh - (y - cy) * scale);
+          if (px >= 0 && px < width && py >= 0 && py < height) {
+            const idx = py * width + px;
+            densityBuf[idx]++;
+            ruleSumBuf[idx] = ri;
+          }
+        }
+        plottedPoints += count;
+      }
+
+      function flushToCanvas() {
+        if (!densityBuf) return;
+        const img = ctx.createImageData(width, height);
+        const data = img.data;
+        let maxD = 1;
+        for (let i = 0; i < densityBuf.length; i++) if (densityBuf[i] > maxD) maxD = densityBuf[i];
+        const invLogMax = 1.0 / Math.log(1 + maxD);
+
+        for (let i = 0; i < densityBuf.length; i++) {
+          const d = densityBuf[i];
+          const p = i * 4;
+          if (d === 0) {
+            data[p] = 6; data[p + 1] = 4; data[p + 2] = 13; data[p + 3] = 255;
+          } else {
+            const norm = Math.pow(Math.log(1 + d) * invLogMax, 0.72);
+            if (coloringMode === "density") {
+              const [r, g, b] = sampleNebula(0.18 + norm * 0.82);
+              data[p] = r; data[p + 1] = g; data[p + 2] = b; data[p + 3] = 255;
+            } else {
+              const rc = ruleColors[ruleSumBuf[i] % ruleColors.length];
+              const lum = 0.35 + norm * 0.65;
+              data[p] = rc[0] * lum; data[p + 1] = rc[1] * lum; data[p + 2] = rc[2] * lum; data[p + 3] = 255;
+            }
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        const kCur = Math.round(plottedPoints / 1000);
+        const kMax = Math.round(pointBudget / 1000);
+        document.getElementById("pointsReadout").textContent = plottedPoints >= pointBudget ? `${kMax}k` : `${kCur}k / ${kMax}k`;
+      }
+
+      // Draw interactive Copy Frames SVG overlay
+      function drawFramesOverlay() {
+        svg.innerHTML = "";
+        if (!isEditingFrames || width === 0) return;
+
+        const ns = "http://www.w3.org/2000/svg";
+        const p = PRESETS[presetKey];
+        const [rcx, rcy] = p.refCenter;
+        const rh = p.refHalf;
+
+        // 1. Dashed outer Reference Frame
+        const refCorners = [
+          worldToPx(rcx - rh, rcy + rh),
+          worldToPx(rcx + rh, rcy + rh),
+          worldToPx(rcx + rh, rcy - rh),
+          worldToPx(rcx - rh, rcy - rh)
+        ];
+        const refPoly = document.createElementNS(ns, "polygon");
+        refPoly.setAttribute("points", refCorners.map(c => c.join(",")).join(" "));
+        refPoly.setAttribute("fill", "none");
+        refPoly.setAttribute("stroke", "rgba(243,239,250,0.22)");
+        refPoly.setAttribute("stroke-width", "1.25");
+        refPoly.setAttribute("stroke-dasharray", "6 5");
+        svg.appendChild(refPoly);
+
+        // 2. Render non-selected Copy Frames first, then the selected Copy Frame + handles LAST (topmost z-layer!)
+        const drawOrder = rules.map((_, idx) => idx).sort((a, b) => (a === selectedIdx ? 1 : b === selectedIdx ? -1 : a - b));
+
+        drawOrder.forEach((idx) => {
+          const r = rules[idx];
+          const col = ruleColors[idx % ruleColors.length];
+          const rgb = `rgb(${col.join(",")})`;
+          const isSel = idx === selectedIdx;
+
+          const cornersW = [
+            mapPoint(r, rcx - rh, rcy + rh),
+            mapPoint(r, rcx + rh, rcy + rh),
+            mapPoint(r, rcx + rh, rcy - rh),
+            mapPoint(r, rcx - rh, rcy - rh)
+          ];
+          const cornersPx = cornersW.map(([wx, wy]) => worldToPx(wx, wy));
+          const centerW = mapPoint(r, rcx, rcy);
+          const centerPx = worldToPx(centerW[0], centerW[1]);
+
+          const poly = document.createElementNS(ns, "polygon");
+          poly.setAttribute("class", "frame-poly");
+          poly.setAttribute("data-rule-idx", idx);
+          poly.setAttribute("points", cornersPx.map(c => c.join(",")).join(" "));
+          poly.setAttribute("fill", `rgba(${col.join(",")}, ${isSel ? 0.16 : 0.06})`);
+          poly.setAttribute("stroke", rgb);
+          poly.setAttribute("stroke-width", isSel ? "2.4" : "1.4");
+          poly.setAttribute("stroke-opacity", isSel ? "0.95" : "0.65");
+          svg.appendChild(poly);
+
+          const lbl = document.createElementNS(ns, "text");
+          lbl.setAttribute("x", centerPx[0]);
+          lbl.setAttribute("y", centerPx[1] + 4);
+          lbl.setAttribute("text-anchor", "middle");
+          lbl.setAttribute("fill", "#FFFFFF");
+          lbl.setAttribute("font-family", "var(--font-mono)");
+          lbl.setAttribute("font-size", isSel ? "13" : "11");
+          lbl.setAttribute("font-weight", "700");
+          lbl.setAttribute("style", "pointer-events:none; text-shadow: 0 1px 4px rgba(0,0,0,0.9);");
+          lbl.textContent = `f${idx + 1}`;
+          svg.appendChild(lbl);
+
+          if (isSel) {
+            const addHitCircle = (cx, cy, cls) => {
+              const hit = document.createElementNS(ns, "circle");
+              hit.setAttribute("class", cls);
+              hit.setAttribute("cx", cx);
+              hit.setAttribute("cy", cy);
+              hit.setAttribute("r", "20");
+              hit.setAttribute("fill", "transparent");
+              svg.appendChild(hit);
+            };
+
+            // Top-edge midpoint -> Shear diamond handle
+            const topMid = [
+              (cornersPx[0][0] + cornersPx[1][0]) * 0.5,
+              (cornersPx[0][1] + cornersPx[1][1]) * 0.5
+            ];
+            const shearSize = 7;
+            const shearPts = [
+              `${topMid[0]},${topMid[1] - shearSize}`,
+              `${topMid[0] + shearSize},${topMid[1]}`,
+              `${topMid[0]},${topMid[1] + shearSize}`,
+              `${topMid[0] - shearSize},${topMid[1]}`
+            ].join(" ");
+            const shearHandle = document.createElementNS(ns, "polygon");
+            shearHandle.setAttribute("class", "handle-shear");
+            shearHandle.setAttribute("points", shearPts);
+            shearHandle.setAttribute("fill", "#FBBF24");
+            shearHandle.setAttribute("stroke", "#151126");
+            shearHandle.setAttribute("stroke-width", "1.8");
+            svg.appendChild(shearHandle);
+            addHitCircle(topMid[0], topMid[1], "handle-shear");
+
+            // Top-right corner -> Rotation stem handle
+            const topRight = cornersPx[1];
+            let dirX = topRight[0] - centerPx[0];
+            let dirY = topRight[1] - centerPx[1];
+            const len = Math.hypot(dirX, dirY) || 1;
+            dirX /= len; dirY /= len;
+            const rotPt = [topRight[0] + dirX * 26, topRight[1] + dirY * 26];
+
+            const stem = document.createElementNS(ns, "line");
+            stem.setAttribute("x1", topRight[0]); stem.setAttribute("y1", topRight[1]);
+            stem.setAttribute("x2", rotPt[0]); stem.setAttribute("y2", rotPt[1]);
+            stem.setAttribute("stroke", rgb); stem.setAttribute("stroke-width", "2");
+            stem.setAttribute("style", "pointer-events:none;");
+            svg.appendChild(stem);
+
+            const rotHandle = document.createElementNS(ns, "circle");
+            rotHandle.setAttribute("class", "handle-rotate");
+            rotHandle.setAttribute("cx", rotPt[0]); rotHandle.setAttribute("cy", rotPt[1]);
+            rotHandle.setAttribute("r", "7.5");
+            rotHandle.setAttribute("fill", "#151126");
+            rotHandle.setAttribute("stroke", rgb);
+            rotHandle.setAttribute("stroke-width", "2.4");
+            svg.appendChild(rotHandle);
+            addHitCircle(rotPt[0], rotPt[1], "handle-rotate");
+
+            // Bottom-right corner -> Scale handle
+            const cornerPt = cornersPx[2];
+            const scaleHandle = document.createElementNS(ns, "circle");
+            scaleHandle.setAttribute("class", "handle-scale");
+            scaleHandle.setAttribute("cx", cornerPt[0]); scaleHandle.setAttribute("cy", cornerPt[1]);
+            scaleHandle.setAttribute("r", "8");
+            scaleHandle.setAttribute("fill", rgb);
+            scaleHandle.setAttribute("stroke", "#FFFFFF");
+            scaleHandle.setAttribute("stroke-width", "2");
+            svg.appendChild(scaleHandle);
+            addHitCircle(cornerPt[0], cornerPt[1], "handle-scale");
+          }
+        });
+      }
+
+      // Direct pointer interaction on Copy Frames (move / rotate / scale)
+      let dragState = null;
+      svg.addEventListener("pointerdown", (e) => {
+        if (!isEditingFrames) return;
+        const rect = svg.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const [wx, wy] = pxToWorld(px, py);
+        const p = PRESETS[presetKey];
+        const [rcx, rcy] = p.refCenter;
+
+        if (e.target.classList.contains("handle-shear")) {
+          const r = rules[selectedIdx];
+          const cW = mapPoint(r, rcx, rcy);
+          dragState = {
+            mode: "shear", idx: selectedIdx, centerW: cW,
+            origGeo: decompose(r)
+          };
+          svg.setPointerCapture(e.pointerId);
+        } else if (e.target.classList.contains("handle-rotate")) {
+          const r = rules[selectedIdx];
+          const cW = mapPoint(r, rcx, rcy);
+          dragState = {
+            mode: "rotate", idx: selectedIdx, centerW: cW,
+            startAngle: Math.atan2(wy - cW[1], wx - cW[0]),
+            orig: { ...r }
+          };
+          svg.setPointerCapture(e.pointerId);
+        } else if (e.target.classList.contains("handle-scale")) {
+          const r = rules[selectedIdx];
+          const cW = mapPoint(r, rcx, rcy);
+          dragState = {
+            mode: "scale", idx: selectedIdx, centerW: cW,
+            startDist: Math.max(0.05, Math.hypot(wx - cW[0], wy - cW[1])),
+            orig: { ...r }
+          };
+          svg.setPointerCapture(e.pointerId);
+        } else if (e.target.classList.contains("frame-poly")) {
+          const idx = parseInt(e.target.getAttribute("data-rule-idx"), 10);
+          selectedIdx = idx;
+          const r = rules[idx];
+          dragState = { mode: "move", idx, startW: [wx, wy], origE: r.e, origF: r.f };
+          svg.setPointerCapture(e.pointerId);
+          renderRuleControls();
+          drawFramesOverlay();
+        }
+      });
+
+      svg.addEventListener("pointermove", (e) => {
+        if (!dragState) return;
+        const rect = svg.getBoundingClientRect();
+        const [wx, wy] = pxToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const p = PRESETS[presetKey];
+        const [rcx, rcy] = p.refCenter;
+        const r = rules[dragState.idx];
+
+        if (dragState.mode === "shear") {
+          const g = { ...dragState.origGeo };
+          const rad = g.rotDeg * Math.PI / 180;
+          const vx = wx - dragState.centerW[0];
+          const vy = wy - dragState.centerW[1];
+          // Project top-edge drag onto box's local rotated X-axis to compute shear directly
+          const projX = vx * Math.cos(rad) + vy * Math.sin(rad);
+          g.shear = Math.max(-0.85, Math.min(0.85, projX / p.refHalf));
+          applyGeo(r, g);
+          r.e = dragState.centerW[0] - (r.a * rcx + r.b * rcy);
+          r.f = dragState.centerW[1] - (r.c * rcx + r.d * rcy);
+        } else if (dragState.mode === "move") {
+          r.e = dragState.origE + (wx - dragState.startW[0]);
+          r.f = dragState.origF + (wy - dragState.startW[1]);
+        } else if (dragState.mode === "rotate") {
+          const curAngle = Math.atan2(wy - dragState.centerW[1], wx - dragState.centerW[0]);
+          const dTheta = curAngle - dragState.startAngle;
+          const cosT = Math.cos(dTheta), sinT = Math.sin(dTheta);
+          const o = dragState.orig;
+          r.a = cosT * o.a - sinT * o.c;
+          r.b = cosT * o.b - sinT * o.d;
+          r.c = sinT * o.a + cosT * o.c;
+          r.d = sinT * o.b + cosT * o.d;
+          // Keep mapped reference center fixed while rotating
+          r.e = dragState.centerW[0] - (r.a * rcx + r.b * rcy);
+          r.f = dragState.centerW[1] - (r.c * rcx + r.d * rcy);
+        } else if (dragState.mode === "scale") {
+          const curDist = Math.max(0.05, Math.hypot(wx - dragState.centerW[0], wy - dragState.centerW[1]));
+          const factor = Math.max(0.15, Math.min(2.2, curDist / dragState.startDist));
+          const o = dragState.orig;
+          const maxEntry = Math.max(Math.hypot(o.a, o.c), Math.hypot(o.b, o.d), 0.01);
+          const safeFactor = Math.min(factor, 0.94 / maxEntry);
+          r.a = o.a * safeFactor; r.b = o.b * safeFactor;
+          r.c = o.c * safeFactor; r.d = o.d * safeFactor;
+          r.e = dragState.centerW[0] - (r.a * rcx + r.b * rcy);
+          r.f = dragState.centerW[1] - (r.c * rcx + r.d * rcy);
+        }
+
+        renderRuleControls();
+        quickPreviewAndRestart(true);
+      });
+
+      svg.addEventListener("pointerup", () => {
+        if (!dragState) return;
+        dragState = null;
+        isPlaying = true;
+      });
+
+      function tick() {
+        if (isPlaying && plottedPoints < pointBudget) {
+          const batch = Math.min(9000, pointBudget - plottedPoints);
+          stepBatch(batch);
+          flushToCanvas();
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function renderRuleControls() {
+        const probs = normalizedProbs();
+        const pillsEl = document.getElementById("rulePills");
+        pillsEl.innerHTML = "";
+        rules.forEach((r, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "rule-pill" + (idx === selectedIdx ? " active" : "");
+          const rc = ruleColors[idx % ruleColors.length];
+          btn.innerHTML = `<span class="rule-dot" style="background:rgb(${rc.join(",")})"></span>f${idx + 1} ${(probs[idx] * 100).toFixed(0)}%`;
+          btn.addEventListener("click", () => { selectedIdx = idx; renderRuleControls(); drawFramesOverlay(); });
+          pillsEl.appendChild(btn);
+        });
+
+        const addPill = document.createElement("button");
+        addPill.type = "button"; addPill.className = "pill-action-btn"; addPill.textContent = "+";
+        addPill.title = "Add transform"; addPill.disabled = rules.length >= 8;
+        addPill.addEventListener("click", addRule);
+        pillsEl.appendChild(addPill);
+
+        const rmPill = document.createElement("button");
+        rmPill.type = "button"; rmPill.className = "pill-action-btn"; rmPill.textContent = "−";
+        rmPill.title = "Remove selected transform"; rmPill.disabled = rules.length <= 2;
+        rmPill.addEventListener("click", removeSelectedRule);
+        pillsEl.appendChild(rmPill);
+
+        document.getElementById("barAddBtn").disabled = rules.length >= 8;
+        document.getElementById("barRemoveBtn").disabled = rules.length <= 2;
+
+        const cur = rules[selectedIdx];
+        const geo = decompose(cur);
+        document.getElementById("ruleRoleLabel").textContent = `f${selectedIdx + 1} · ${cur.name}`;
+        document.getElementById("probSlider").value = cur.w.toFixed(2);
+        document.getElementById("probLabel").textContent = `${(probs[selectedIdx] * 100).toFixed(1)}%`;
+
+        const grid = document.getElementById("geoSliders");
+        grid.innerHTML = "";
+        const entries = [
+          ["scaleX", "Scale X", -1.0, 1.0, 0.01, v => v.toFixed(2)],
+          ["scaleY", "Scale Y", -1.0, 1.0, 0.01, v => v.toFixed(2)],
+          ["rotDeg", "Rotation", -180, 180, 1, v => `${Math.round(v)}°`],
+          ["shear", "Shear", -0.8, 0.8, 0.01, v => v.toFixed(2)],
+          ["shiftX", "Shift X", -2.5, 2.5, 0.02, v => v.toFixed(2)],
+          ["shiftY", "Shift Y", -2.5, 2.5, 0.02, v => v.toFixed(2)]
+        ];
+
+        entries.forEach(([key, label, min, max, step, fmt]) => {
+          const wrap = document.createElement("div");
+          wrap.className = "slider-row";
+          wrap.innerHTML = `
+            <div class="slider-meta">
+              <span style="color:var(--color-text-secondary)">${label}</span>
+              <span class="text-numeric" id="geo_${key}">${fmt(geo[key])}</span>
+            </div>
+            <input class="fractalis-slider" type="range" min="${min}" max="${max}" step="${step}" value="${geo[key]}">
+          `;
+          const input = wrap.querySelector("input");
+          input.addEventListener("input", () => {
+            geo[key] = parseFloat(input.value);
+            applyGeo(cur, geo);
+            document.getElementById(`geo_${key}`).textContent = fmt(geo[key]);
+            updateRawReadout(cur);
+            quickPreviewAndRestart(true);
+          });
+          input.addEventListener("change", () => { isPlaying = true; });
+          grid.appendChild(wrap);
+        });
+        updateRawReadout(cur);
+      }
+
+      function updateRawReadout(cur) {
+        document.getElementById("rawMatrixReadout").textContent =
+          `a=${cur.a.toFixed(2)}  b=${cur.b.toFixed(2)}  e=${cur.e.toFixed(2)}\n` +
+          `c=${cur.c.toFixed(2)}  d=${cur.d.toFixed(2)}  f=${cur.f.toFixed(2)}`;
+      }
+
+      function randomizeFractal() {
+        presetKey = "customSandbox";
+        document.getElementById("presetSelect").value = "customSandbox";
+        const count = 3 + Math.floor(Math.random() * 3); // 3 to 5 transforms
+        const generated = [];
+
+        for (let i = 0; i < count; i++) {
+          const isDominant = i === 0 && Math.random() < 0.7;
+          const sx = isDominant ? (0.58 + Math.random() * 0.22) : (0.34 + Math.random() * 0.22);
+          const syMag = isDominant ? (0.56 + Math.random() * 0.22) : (0.34 + Math.random() * 0.22);
+          const sy = (Math.random() < 0.25 ? -1 : 1) * syMag;
+          const rotDeg = isDominant ? ((Math.random() * 2 - 1) * 42) : ((Math.random() * 2 - 1) * 140);
+          const shear = (Math.random() * 2 - 1) * (isDominant ? 0.16 : 0.22);
+          const sectorAngle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.6;
+          const radius = 0.45 + Math.random() * 0.45;
+          const r = { name: `Copy ${i + 1}`, a: 0, b: 0, c: 0, d: 0, e: Math.cos(sectorAngle) * radius, f: Math.sin(sectorAngle) * radius, w: 0.2 };
+          applyGeo(r, { scaleX: sx, scaleY: sy, rotDeg, shear, shiftX: r.e, shiftY: r.f });
+          const det = Math.abs(r.a * r.d - r.b * r.c);
+          r.w = Math.max(0.08, det);
+          generated.push(r);
+        }
+
+        // Exact affine conjugation auto-framing so every random roll sits dead-center inside [-0.85, 0.85]
+        let tx = 0, ty = 0;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        const totW = generated.reduce((s, r) => s + r.w, 0);
+        for (let step = 0; step < 2400; step++) {
+          let pick = Math.random() * totW;
+          let rule = generated[generated.length - 1];
+          for (const g of generated) { pick -= g.w; if (pick <= 0) { rule = g; break; } }
+          const nx = rule.a * tx + rule.b * ty + rule.e;
+          const ny = rule.c * tx + rule.d * ty + rule.f;
+          if (!Number.isFinite(nx) || !Number.isFinite(ny) || Math.abs(nx) > 1e4 || Math.abs(ny) > 1e4) { tx = 0; ty = 0; continue; }
+          tx = nx; ty = ny;
+          if (step >= 40) {
+            if (tx < minX) minX = tx; if (tx > maxX) maxX = tx;
+            if (ty < minY) minY = ty; if (ty > maxY) maxY = ty;
+          }
+        }
+        if (Number.isFinite(minX) && maxX > minX && maxY > minY) {
+          const mx = (minX + maxX) * 0.5;
+          const my = (minY + maxY) * 0.5;
+          const halfExtent = Math.max(maxX - minX, maxY - minY) * 0.5;
+          const s = 0.86 / Math.max(halfExtent, 0.05);
+          for (const r of generated) {
+            r.e = s * (r.a * mx + r.b * my + r.e - mx);
+            r.f = s * (r.c * mx + r.d * my + r.f - my);
+          }
+        }
+
+        rules = generated;
+        selectedIdx = 0;
+        renderRuleControls();
+        restartSimulation();
+        drawFramesOverlay();
+      }
+
+      document.getElementById("presetSelect").addEventListener("change", (e) => loadPreset(e.target.value));
+      document.getElementById("resetPresetBtn").addEventListener("click", () => loadPreset(presetKey));
+      document.getElementById("barRandomBtn").addEventListener("click", randomizeFractal);
+      document.getElementById("panelRandomBtn").addEventListener("click", randomizeFractal);
+      document.getElementById("editFramesBtn").addEventListener("click", () => setEditingFrames(!isEditingFrames));
+      document.getElementById("hideHintBtn").addEventListener("click", () => { isHintVisible = false; syncHintVisibility(); });
+      document.getElementById("toggleHintBtn").addEventListener("click", () => { isHintVisible = !isHintVisible; syncHintVisibility(); });
+      document.getElementById("barAddBtn").addEventListener("click", addRule);
+      document.getElementById("barRemoveBtn").addEventListener("click", removeSelectedRule);
+      document.getElementById("replayBtn").addEventListener("click", restartSimulation);
+      document.getElementById("playPauseBtn").addEventListener("click", () => {
+        if (plottedPoints >= pointBudget) { restartSimulation(); return; }
+        isPlaying = !isPlaying;
+        document.getElementById("playPauseBtn").innerHTML = isPlaying ? "&#10074;&#10074;" : "&#9654;";
+      });
+
+      document.getElementById("modeDensityBtn").addEventListener("click", () => {
+        coloringMode = "density";
+        document.getElementById("modeDensityBtn").classList.add("active");
+        document.getElementById("modeTransformBtn").classList.remove("active");
+        flushToCanvas();
+      });
+      document.getElementById("modeTransformBtn").addEventListener("click", () => {
+        coloringMode = "transform";
+        document.getElementById("modeTransformBtn").classList.add("active");
+        document.getElementById("modeDensityBtn").classList.remove("active");
+        flushToCanvas();
+      });
+
+      document.getElementById("budgetSlider").addEventListener("input", (e) => {
+        pointBudget = parseInt(e.target.value, 10);
+        document.getElementById("budgetLabel").textContent = `${Math.round(pointBudget / 1000)}k`;
+        if (plottedPoints > pointBudget) restartSimulation();
+        else isPlaying = true;
+      });
+
+      const probSlider = document.getElementById("probSlider");
+      probSlider.addEventListener("input", (e) => {
+        rules[selectedIdx].w = parseFloat(e.target.value);
+        renderRuleControls();
+        quickPreviewAndRestart(true);
+      });
+      probSlider.addEventListener("change", () => { isPlaying = true; });
+
+      const infoModal = document.getElementById("infoModal");
+      document.getElementById("openInfoBtn").addEventListener("click", () => infoModal.classList.add("open"));
+      document.getElementById("closeInfoBtn").addEventListener("click", () => infoModal.classList.remove("open"));
+      document.getElementById("doneInfoBtn").addEventListener("click", () => infoModal.classList.remove("open"));
+      infoModal.addEventListener("click", (e) => { if (e.target === infoModal) infoModal.classList.remove("open"); });
+
+      window.addEventListener("resize", resizeCanvas);
+      loadPreset("customSandbox");
+      resizeCanvas();
+      tick();
+    })();
+  </script>
+</body>
+</html>

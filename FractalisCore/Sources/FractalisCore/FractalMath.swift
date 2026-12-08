@@ -311,6 +311,48 @@ public enum FractalMath {
     return (updated, false)
   }
 
+  /// Computes the Chaos Game world-space center and units-per-point for the active preset and viewport.
+  public static func chaosWorldTransform(
+    preset: ChaosPreset,
+    viewport: ViewportState,
+    viewportSize: Size2D
+  ) -> (center: Point2D, unitsPerPoint: Double) {
+    let minAxis = max(min(viewportSize.width, viewportSize.height), 1.0)
+    let spanRatio = preset.defaultSpan / defaultComplexSpan
+    let centerX = preset.defaultCenterX + viewport.centerReal.doubleValue * spanRatio
+    let centerY = preset.defaultCenterY + viewport.centerImag.doubleValue * spanRatio
+    let zoom = min(ChaosSettings.maxZoom, max(minZoom, viewport.zoom))
+    let unitsPerPt = preset.defaultSpan / (zoom * minAxis)
+    return (Point2D(x: centerX, y: centerY), unitsPerPt)
+  }
+
+  public static func chaosWorldToScreen(
+    worldPoint: Point2D,
+    preset: ChaosPreset,
+    viewport: ViewportState,
+    viewportSize: Size2D
+  ) -> Point2D {
+    let (center, scale) = chaosWorldTransform(preset: preset, viewport: viewport, viewportSize: viewportSize)
+    let safeScale = max(scale, 1e-12)
+    return Point2D(
+      x: viewportSize.width * 0.5 + (worldPoint.x - center.x) / safeScale,
+      y: viewportSize.height * 0.5 - (worldPoint.y - center.y) / safeScale
+    )
+  }
+
+  public static func chaosScreenToWorld(
+    screenPoint: Point2D,
+    preset: ChaosPreset,
+    viewport: ViewportState,
+    viewportSize: Size2D
+  ) -> Point2D {
+    let (center, scale) = chaosWorldTransform(preset: preset, viewport: viewport, viewportSize: viewportSize)
+    return Point2D(
+      x: center.x + (screenPoint.x - viewportSize.width * 0.5) * scale,
+      y: center.y + (viewportSize.height * 0.5 - screenPoint.y) * scale
+    )
+  }
+
   /// Reference smooth escape-time evaluator returning `nil` for interior points or smooth `nu` for escaped points.
   public static func evaluateEscapeTime(
     fractal: FractalKind,

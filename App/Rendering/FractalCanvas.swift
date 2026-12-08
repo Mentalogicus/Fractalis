@@ -80,6 +80,9 @@ import SwiftUI
         metalRenderer.onAdvancePaletteCycle = { [weak viewModel] dt in
           viewModel?.advancePaletteCycle(deltaTime: dt) ?? 0.0
         }
+        metalRenderer.onChaosPointsChanged = { [weak viewModel] points in
+          viewModel?.setRenderedChaosPoints(points)
+        }
         renderer = metalRenderer
         view.delegate = metalRenderer
         view.onLayout = { [weak metalRenderer] mtkView in
@@ -346,6 +349,9 @@ import SwiftUI
         }
         metalRenderer.onAdvancePaletteCycle = { [weak viewModel] dt in
           viewModel?.advancePaletteCycle(deltaTime: dt) ?? 0.0
+        }
+        metalRenderer.onChaosPointsChanged = { [weak viewModel] points in
+          viewModel?.setRenderedChaosPoints(points)
         }
         renderer = metalRenderer
         view.delegate = metalRenderer

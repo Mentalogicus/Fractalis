@@ -84,6 +84,10 @@ struct RenderSnapshot: Equatable {
   var palette: PaletteSettings
   var isCyclingPalette: Bool
   var isInteracting: Bool
+  var chaos: ChaosSettings
+  var isChaosPlaying: Bool
+  var chaosReplayToken: UInt64
+  var highlightedChaosTransformIndex: Int?
 
   var juliaReal: Double { juliaRealBig.doubleValue }
   var juliaImag: Double { juliaImagBig.doubleValue }
@@ -160,6 +164,8 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   let perturbFloatPipelineState: MTLRenderPipelineState
   let perturbScaledPipelineState: MTLRenderPipelineState
   let colorPipelineState: MTLRenderPipelineState
+  let chaosComputePipelineState: MTLComputePipelineState
+  let chaosColorPipelineState: MTLRenderPipelineState
 
   var snapshot: RenderSnapshot
   weak var attachedView: MTKView?
@@ -167,10 +173,19 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   var onDeepProgressChanged: ((Double?) -> Void)?
   var onViewportSizeChanged: ((Size2D) -> Void)?
   var onAdvancePaletteCycle: ((Double) -> Double)?
+  var onChaosPointsChanged: ((Int) -> Void)?
 
   var escapeTextures: [MTLTexture] = []
   var activeTextureIndex = 0
   var cachedEscapeKey: EscapeCacheKey?
+
+  var chaosHistogramBuffer: MTLBuffer?
+  var chaosBufferWidth = 0
+  var chaosBufferHeight = 0
+  var cachedChaosKey: ChaosCacheKey?
+  var chaosPlottedPoints = 0
+  var chaosBatchIndex: UInt32 = 0
+  var lastReportedChaosBucket = -1
 
   var deepOrbitTask: Task<Void, Never>?
   var deepCancelFlag: AtomicCancelFlag?
@@ -198,6 +213,8 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       let perturbFloatFunction = library.makeFunction(name: "fractalPerturbFloatFragment"),
       let perturbScaledFunction = library.makeFunction(name: "fractalPerturbScaledFragment"),
       let colorFunction = library.makeFunction(name: "fractalColorFragment"),
+      let chaosComputeFunction = library.makeFunction(name: "chaosAccumulateKernel"),
+      let chaosColorFunction = library.makeFunction(name: "chaosColorFragment"),
       let escapePipeline = Self.makePipeline(
         device: device,
         vertex: vertexFunction,
@@ -221,6 +238,13 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
         vertex: vertexFunction,
         fragment: colorFunction,
         pixelFormat: pixelFormat
+      ),
+      let chaosComputePipeline = try? device.makeComputePipelineState(function: chaosComputeFunction),
+      let chaosColorPipeline = Self.makePipeline(
+        device: device,
+        vertex: vertexFunction,
+        fragment: chaosColorFunction,
+        pixelFormat: pixelFormat
       )
     else {
       return nil
@@ -232,6 +256,8 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     self.perturbFloatPipelineState = perturbFloatPipeline
     self.perturbScaledPipelineState = perturbScaledPipeline
     self.colorPipelineState = colorPipeline
+    self.chaosComputePipelineState = chaosComputePipeline
+    self.chaosColorPipelineState = chaosColorPipeline
     self.snapshot = initialSnapshot
     super.init()
   }
@@ -254,7 +280,11 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     let wasCycling = snapshot.isCyclingPalette
     snapshot = next
 
-    if next.viewport.isDeepZoom {
+    if next.fractal == .chaos {
+      cancelDeepOrbitComputation()
+      resolutionPolicy.update(isInteracting: false, isPurePan: false)
+      applyResolutionScale(to: view)
+    } else if next.viewport.isDeepZoom {
       if !next.isInteracting {
         resolutionPolicy.update(isInteracting: false, isPurePan: false)
         applyResolutionScale(to: view)
@@ -267,18 +297,29 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       applyResolutionScale(to: view)
     }
 
-    if next.isCyclingPalette != wasCycling {
-      if next.isCyclingPalette {
-        lastCycleTimestamp = CACurrentMediaTime()
-        view.enableSetNeedsDisplay = false
-        view.isPaused = false
-      } else {
-        lastCycleTimestamp = nil
-        view.isPaused = true
-        view.enableSetNeedsDisplay = true
-        requestDraw(in: view)
-      }
+    updateDisplayLinkMode(for: next, wasCycling: wasCycling, in: view)
+  }
+
+  private func updateDisplayLinkMode(for next: RenderSnapshot, wasCycling: Bool, in view: MTKView) {
+    if next.isCyclingPalette && !wasCycling {
+      lastCycleTimestamp = CACurrentMediaTime()
     } else if !next.isCyclingPalette {
+      lastCycleTimestamp = nil
+    }
+
+    let needsChaosLoop =
+      next.fractal == .chaos
+      && next.isChaosPlaying
+      && !next.isInteracting
+      && chaosNeedsMorePoints(for: next)
+    let needsContinuous = next.isCyclingPalette || needsChaosLoop
+
+    if needsContinuous {
+      view.enableSetNeedsDisplay = false
+      view.isPaused = false
+    } else {
+      view.isPaused = true
+      view.enableSetNeedsDisplay = true
       requestDraw(in: view)
     }
   }
@@ -297,12 +338,10 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     guard view.bounds.width > 0, view.bounds.height > 0 else { return }
     onViewportSizeChanged?(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
     applyResolutionScale(to: view)
-    if snapshot.viewport.isDeepZoom {
+    if snapshot.fractal != .chaos && snapshot.viewport.isDeepZoom {
       scheduleDeepZoomIfNeeded(for: snapshot, in: view)
     }
-    if !snapshot.isCyclingPalette {
-      requestDraw(in: view)
-    }
+    updateDisplayLinkMode(for: snapshot, wasCycling: snapshot.isCyclingPalette, in: view)
   }
 
   func applyResolutionScale(to view: MTKView) {
@@ -335,12 +374,10 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     attachedView = view
     guard view.bounds.width > 0, view.bounds.height > 0 else { return }
     onViewportSizeChanged?(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
-    if snapshot.viewport.isDeepZoom {
+    if snapshot.fractal != .chaos && snapshot.viewport.isDeepZoom {
       scheduleDeepZoomIfNeeded(for: snapshot, in: view)
     }
-    if !snapshot.isCyclingPalette {
-      requestDraw(in: view)
-    }
+    updateDisplayLinkMode(for: snapshot, wasCycling: snapshot.isCyclingPalette, in: view)
   }
 
   func draw(in view: MTKView) {
@@ -366,6 +403,13 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       if dt > 0, let updatedOffset = onAdvancePaletteCycle?(dt) {
         snapshot.palette.offset = updatedOffset
       }
+    }
+
+    if snapshot.fractal == .chaos {
+      drawChaosFrame(in: view, commandBuffer: commandBuffer, renderPass: renderPass, width: texW, height: texH)
+      commandBuffer.present(drawable)
+      commandBuffer.commit()
+      return
     }
 
     let drawResult = encodeGeometryIfNeeded(in: commandBuffer, width: texW, height: texH)
@@ -396,35 +440,5 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
 
     commandBuffer.present(drawable)
     commandBuffer.commit()
-  }
-
-  func scheduleSharpeningIndicator() {
-    sharpeningDelayTask?.cancel()
-    sharpeningDelayTask = Task { @MainActor [weak self] in
-      try? await Task.sleep(for: .milliseconds(150))
-      guard !Task.isCancelled, let self else { return }
-      if !self.sharpeningIndicatorVisible {
-        self.sharpeningIndicatorVisible = true
-        self.onSharpeningChanged?(true)
-      }
-    }
-  }
-
-  func clearSharpeningIndicator() {
-    sharpeningDelayTask?.cancel()
-    sharpeningDelayTask = nil
-    if sharpeningIndicatorVisible {
-      sharpeningIndicatorVisible = false
-      onSharpeningChanged?(false)
-    }
-  }
-
-  private func handleFrameCompleted(durationMs: Double, wasIncrementalPan: Bool) {
-    if !snapshot.viewport.isDeepZoom {
-      resolutionPolicy.recordPassDuration(durationMs, wasIncrementalPan: wasIncrementalPan)
-    }
-    if inFlightDeepKey == nil {
-      clearSharpeningIndicator()
-    }
   }
 }

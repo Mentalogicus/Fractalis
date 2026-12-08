@@ -98,12 +98,24 @@ public struct ExplorerEngine: Sendable {
       gestureStartViewport = previous
     }
 
-    let result = FractalMath.zoomedViewport(
+    var result = FractalMath.zoomedViewport(
       from: previous,
       factor: factor,
       anchor: anchor,
       viewportSize: viewportSize
     )
+    if state.activeFractal == .chaos {
+      let maxChaosLog10 = log10(ChaosSettings.maxZoom)
+      if result.viewport.log10Zoom > maxChaosLog10 {
+        let clampedFactor = pow(10.0, maxChaosLog10 - previous.log10Zoom)
+        result = FractalMath.zoomedViewport(
+          from: previous,
+          factor: clampedFactor,
+          anchor: anchor,
+          viewportSize: viewportSize
+        )
+      }
+    }
 
     if result.viewport != previous {
       if pushHistoryImmediately {

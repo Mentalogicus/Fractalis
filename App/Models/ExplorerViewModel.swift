@@ -25,7 +25,7 @@ enum CoordinatesBadgeState: Equatable {
 @MainActor
 @Observable
 final class ExplorerViewModel {
-  private var engine: ExplorerEngine
+  var engine: ExplorerEngine
   private let store: ExplorerStateStore
 
   private(set) var state: ExplorerState
@@ -37,12 +37,17 @@ final class ExplorerViewModel {
   private(set) var deepRenderProgress: Double?
   private(set) var coordinatesBadgeState: CoordinatesBadgeState = .hidden
   private(set) var pasteBadgeState: PasteBadgeState = .hidden
-  private(set) var isInteracting = false
+  var isInteracting = false
   private(set) var viewportSize = Size2D(width: 800, height: 600)
+  var renderedChaosPoints = 0
+  var highlightedChaosTransformIndex: Int?
+  var isChaosInfoSheetPresented = false
+  var isChaosLegendVisible = true
 
   private var coordinatesBadgeTask: Task<Void, Never>?
   private var pasteBadgeTask: Task<Void, Never>?
   private var zoomAnimationTask: Task<Void, Never>?
+  var chaosHighlightTask: Task<Void, Never>?
 
   init(store: ExplorerStateStore = ExplorerStateStore(fileURL: ExplorerStateStore.defaultFileURL())) {
     self.store = store
@@ -62,7 +67,11 @@ final class ExplorerViewModel {
       juliaImagBig: state.juliaImagBig,
       palette: state.palette,
       isCyclingPalette: state.isCyclingPalette,
-      isInteracting: isInteracting
+      isInteracting: isInteracting,
+      chaos: state.chaos,
+      isChaosPlaying: state.isChaosPlaying,
+      chaosReplayToken: state.chaosReplayToken,
+      highlightedChaosTransformIndex: highlightedChaosTransformIndex
     )
   }
 
@@ -336,7 +345,7 @@ final class ExplorerViewModel {
     #endif
   }
 
-  private func apply(_ result: ExplorerTransitionResult, persist: Bool = true) {
+  func apply(_ result: ExplorerTransitionResult, persist: Bool = true) {
     state = engine.state
     livePaletteOffset = engine.state.palette.offset
     if persist && result.didChangePersistedState {
@@ -364,7 +373,7 @@ final class ExplorerViewModel {
     }
   }
 
-  private func cancelZoomAnimation() {
+  func cancelZoomAnimation() {
     zoomAnimationTask?.cancel()
     zoomAnimationTask = nil
   }
