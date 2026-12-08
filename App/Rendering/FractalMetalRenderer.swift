@@ -2,6 +2,7 @@ import FractalisCore
 import Metal
 import MetalKit
 import QuartzCore
+import simd
 
 /// Uniform layout mirroring `FractalUniforms` in `FractalShaders.metal`.
 struct FractalShaderUniforms {
@@ -19,6 +20,18 @@ struct FractalShaderUniforms {
   var viewportHeight: Float
   var maxIterations: UInt32
   var fractalKind: UInt32
+  var paletteOffset: Float
+  var paletteDensity: Float
+  var isSmoothColoring: UInt32
+  var padding0: UInt32
+  var padding1: UInt32
+  var padding2: UInt32
+  var stop0: SIMD4<Float>
+  var stop1: SIMD4<Float>
+  var stop2: SIMD4<Float>
+  var stop3: SIMD4<Float>
+  var stop4: SIMD4<Float>
+  var interiorColor: SIMD4<Float>
 }
 
 struct RenderSnapshot: Equatable {
@@ -27,6 +40,8 @@ struct RenderSnapshot: Equatable {
   var maxIterations: Int
   var juliaReal: Double
   var juliaImag: Double
+  var palette: PaletteSettings
+  var isCyclingPalette: Bool
   var isInteracting: Bool
 }
 
@@ -39,11 +54,13 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
   var snapshot: RenderSnapshot
   var onSharpeningChanged: ((Bool) -> Void)?
   var onViewportSizeChanged: ((Size2D) -> Void)?
+  var onAdvancePaletteCycle: ((Double) -> Double)?
 
   private var lastFrameDurationMs: Double = 0
   private var isUsingHalfResolution = false
   private var sharpeningIndicatorVisible = false
   private var sharpeningDelayTask: Task<Void, Never>?
+  private var lastCycleTimestamp: CFTimeInterval?
 
   init?(
     device: MTLDevice,
@@ -77,6 +94,7 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
 
   func updateSnapshot(_ next: RenderSnapshot, in view: MTKView) {
     let wasInteracting = snapshot.isInteracting
+    let wasCycling = snapshot.isCyclingPalette
     snapshot = next
 
     // Render at 0.5x during active motion if the previous frame exceeded 16 ms;
@@ -87,7 +105,21 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
     }
 
     applyResolutionScale(to: view)
-    requestDraw(in: view)
+
+    if next.isCyclingPalette != wasCycling {
+      if next.isCyclingPalette {
+        lastCycleTimestamp = CACurrentMediaTime()
+        view.enableSetNeedsDisplay = false
+        view.isPaused = false
+      } else {
+        lastCycleTimestamp = nil
+        view.isPaused = true
+        view.enableSetNeedsDisplay = true
+        requestDraw(in: view)
+      }
+    } else if !next.isCyclingPalette {
+      requestDraw(in: view)
+    }
   }
 
   func handleLayout(in view: MTKView) {
@@ -145,33 +177,17 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
 
     let drawableW = max(Double(view.drawableSize.width), 1.0)
     let drawableH = max(Double(view.drawableSize.height), 1.0)
-    let scale = FractalMath.unitsPerPoint(
-      viewportSize: Size2D(width: drawableW, height: drawableH),
-      zoom: snapshot.viewport.zoom
-    )
 
-    let centerRe = snapshot.viewport.centerReal.float32Pair
-    let centerIm = snapshot.viewport.centerImag.float32Pair
-    let scalePair = DoubleFloat(scale).float32Pair
-    let juliaRe = DoubleFloat(snapshot.juliaReal).float32Pair
-    let juliaIm = DoubleFloat(snapshot.juliaImag).float32Pair
+    if snapshot.isCyclingPalette {
+      let now = CACurrentMediaTime()
+      let dt = lastCycleTimestamp.map { max(0.0, now - $0) } ?? 0.0
+      lastCycleTimestamp = now
+      if dt > 0, let updatedOffset = onAdvancePaletteCycle?(dt) {
+        snapshot.palette.offset = updatedOffset
+      }
+    }
 
-    var uniforms = FractalShaderUniforms(
-      centerRealHi: centerRe.hi,
-      centerRealLo: centerRe.lo,
-      centerImagHi: centerIm.hi,
-      centerImagLo: centerIm.lo,
-      scaleHi: scalePair.hi,
-      scaleLo: scalePair.lo,
-      juliaRealHi: juliaRe.hi,
-      juliaRealLo: juliaRe.lo,
-      juliaImagHi: juliaIm.hi,
-      juliaImagLo: juliaIm.lo,
-      viewportWidth: Float(drawableW),
-      viewportHeight: Float(drawableH),
-      maxIterations: UInt32(max(1, snapshot.maxIterations)),
-      fractalKind: snapshot.fractal == .julia ? 1 : 0
-    )
+    var uniforms = makeUniforms(drawableWidth: drawableW, drawableHeight: drawableH)
 
     encoder.setRenderPipelineState(pipelineState)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<FractalShaderUniforms>.stride, index: 0)
@@ -190,6 +206,49 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
 
     commandBuffer.present(drawable)
     commandBuffer.commit()
+  }
+
+  private func makeUniforms(drawableWidth: Double, drawableHeight: Double) -> FractalShaderUniforms {
+    let scale = FractalMath.unitsPerPoint(
+      viewportSize: Size2D(width: drawableWidth, height: drawableHeight),
+      zoom: snapshot.viewport.zoom
+    )
+    let centerRe = snapshot.viewport.centerReal.float32Pair
+    let centerIm = snapshot.viewport.centerImag.float32Pair
+    let scalePair = DoubleFloat(scale).float32Pair
+    let juliaRe = DoubleFloat(snapshot.juliaReal).float32Pair
+    let juliaIm = DoubleFloat(snapshot.juliaImag).float32Pair
+    let palette = snapshot.palette.activePalette
+    let interior = snapshot.palette.resolvedInteriorColor
+
+    return FractalShaderUniforms(
+      centerRealHi: centerRe.hi,
+      centerRealLo: centerRe.lo,
+      centerImagHi: centerIm.hi,
+      centerImagLo: centerIm.lo,
+      scaleHi: scalePair.hi,
+      scaleLo: scalePair.lo,
+      juliaRealHi: juliaRe.hi,
+      juliaRealLo: juliaRe.lo,
+      juliaImagHi: juliaIm.hi,
+      juliaImagLo: juliaIm.lo,
+      viewportWidth: Float(drawableWidth),
+      viewportHeight: Float(drawableHeight),
+      maxIterations: UInt32(max(1, snapshot.maxIterations)),
+      fractalKind: snapshot.fractal == .julia ? 1 : 0,
+      paletteOffset: Float(snapshot.palette.offset),
+      paletteDensity: Float(snapshot.palette.density),
+      isSmoothColoring: snapshot.palette.coloringMode == .smooth ? 1 : 0,
+      padding0: 0,
+      padding1: 0,
+      padding2: 0,
+      stop0: Self.simdColor(palette.stop0),
+      stop1: Self.simdColor(palette.stop1),
+      stop2: Self.simdColor(palette.stop2),
+      stop3: Self.simdColor(palette.stop3),
+      stop4: Self.simdColor(palette.stop4),
+      interiorColor: Self.simdColor(interior)
+    )
   }
 
   private func scheduleSharpeningIndicator() {
@@ -212,5 +271,9 @@ final class FractalMetalRenderer: NSObject, MTKViewDelegate {
       sharpeningIndicatorVisible = false
       onSharpeningChanged?(false)
     }
+  }
+
+  private static func simdColor(_ color: FractalisCore.RGBColor) -> SIMD4<Float> {
+    SIMD4<Float>(Float(color.r), Float(color.g), Float(color.b), 1.0)
   }
 }

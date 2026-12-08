@@ -13,7 +13,7 @@ public struct ExplorerTransitionResult: Equatable, Sendable {
 /// Pure-Swift state engine for Interactive Fractal Explorer actions, history snapshots,
 /// independent Mandelbrot/Julia view restoration, and coordinate transfers.
 public struct ExplorerEngine: Sendable {
-  public private(set) var state: ExplorerState
+  public internal(set) var state: ExplorerState
   private var gestureStartViewport: ViewportState?
   private var gestureDidMutate = false
 
@@ -263,17 +263,19 @@ public struct ExplorerEngine: Sendable {
   }
 
   @discardableResult
-  public mutating func toggleControls() -> ExplorerTransitionResult {
-    state.isControlsOpen.toggle()
-    return ExplorerTransitionResult()
+  public mutating func toggleControls(isCompactSheet: Bool = false) -> ExplorerTransitionResult {
+    setControlsOpen(!state.isControlsOpen, isCompactSheet: isCompactSheet)
   }
 
   @discardableResult
-  public mutating func setControlsOpen(_ isOpen: Bool) -> ExplorerTransitionResult {
+  public mutating func setControlsOpen(_ isOpen: Bool, isCompactSheet: Bool = false) -> ExplorerTransitionResult {
     guard state.isControlsOpen != isOpen else {
       return ExplorerTransitionResult(didChangePersistedState: false)
     }
     state.isControlsOpen = isOpen
+    if isOpen && isCompactSheet {
+      state.isPaletteBarOpen = false
+    }
     return ExplorerTransitionResult()
   }
 

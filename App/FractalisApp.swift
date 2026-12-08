@@ -57,6 +57,16 @@ struct FractalisApp: App {
           }
           .keyboardShortcut("i", modifiers: .command)
 
+          Button("Colour Palettes") {
+            viewModel.togglePaletteBar()
+          }
+          .keyboardShortcut("p", modifiers: [])
+
+          Button(viewModel.state.isCyclingPalette ? "Pause Colour Cycling" : "Cycle Colours") {
+            viewModel.togglePaletteCycling()
+          }
+          .keyboardShortcut(.space, modifiers: [])
+
           Button("Pure Canvas") {
             viewModel.togglePureCanvas()
           }

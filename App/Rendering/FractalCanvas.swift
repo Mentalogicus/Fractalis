@@ -74,6 +74,9 @@ import SwiftUI
         metalRenderer.onViewportSizeChanged = { [weak viewModel] size in
           viewModel?.updateViewportSize(size)
         }
+        metalRenderer.onAdvancePaletteCycle = { [weak viewModel] dt in
+          viewModel?.advancePaletteCycle(deltaTime: dt) ?? 0.0
+        }
         renderer = metalRenderer
         view.delegate = metalRenderer
         view.onLayout = { [weak metalRenderer] mtkView in
@@ -308,6 +311,9 @@ import SwiftUI
         }
         metalRenderer.onViewportSizeChanged = { [weak viewModel] size in
           viewModel?.updateViewportSize(size)
+        }
+        metalRenderer.onAdvancePaletteCycle = { [weak viewModel] dt in
+          viewModel?.advancePaletteCycle(deltaTime: dt) ?? 0.0
         }
         renderer = metalRenderer
         view.delegate = metalRenderer

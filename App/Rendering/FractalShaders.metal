@@ -16,6 +16,18 @@ struct FractalUniforms {
   float viewportHeight;
   uint maxIterations;
   uint fractalKind; // 0 = Mandelbrot, 1 = Julia
+  float paletteOffset;
+  float paletteDensity;
+  uint isSmoothColoring; // 1 = Smooth, 0 = Banded
+  uint padding0;
+  uint padding1;
+  uint padding2;
+  float4 stop0;
+  float4 stop1;
+  float4 stop2;
+  float4 stop3;
+  float4 stop4;
+  float4 interiorColor;
 };
 
 struct VertexOut {
@@ -90,14 +102,14 @@ inline float3 cosineLerp(float3 a, float3 b, float t) {
   return mix(a, b, mu);
 }
 
-inline float3 sampleNebulaGradient(float nu) {
-  const float3 c0 = float3(11.0f, 9.0f, 21.0f) / 255.0f;      // #0B0915
-  const float3 c1 = float3(61.0f, 30.0f, 122.0f) / 255.0f;    // #3D1E7A
-  const float3 c2 = float3(139.0f, 92.0f, 246.0f) / 255.0f;   // #8B5CF6
-  const float3 c3 = float3(56.0f, 189.0f, 248.0f) / 255.0f;   // #38BDF8
-  const float3 c4 = float3(245.0f, 233.0f, 255.0f) / 255.0f;  // #F5E9FF
+inline float3 samplePaletteGradient(float nu, constant FractalUniforms &u) {
+  float3 c0 = u.stop0.rgb;
+  float3 c1 = u.stop1.rgb;
+  float3 c2 = u.stop2.rgb;
+  float3 c3 = u.stop3.rgb;
+  float3 c4 = u.stop4.rgb;
 
-  float t = fract(nu * 0.032f);
+  float t = fract(nu * 0.032f * u.paletteDensity + u.paletteOffset);
   if (t < 0.24f) {
     return cosineLerp(c0, c1, t / 0.24f);
   } else if (t < 0.50f) {
@@ -145,11 +157,11 @@ fragment float4 fractalFragment(
       float iy2 = ci.x * ci.x;
       float q = rx * rx + iy2;
       if (q * (q + rx) < 0.249f * iy2) {
-        return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+        return float4(u.interiorColor.rgb, 1.0f);
       }
       float bx = cr.x + 1.0f;
       if (bx * bx + iy2 < 0.062f) {
-        return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+        return float4(u.interiorColor.rgb, 1.0f);
       }
     }
   }
@@ -172,11 +184,16 @@ fragment float4 fractalFragment(
   }
 
   if (!escaped) {
-    return float4(float3(6.0f, 4.0f, 13.0f) / 255.0f, 1.0f);
+    return float4(u.interiorColor.rgb, 1.0f);
   }
 
-  float modVal = sqrt(zr2.x + zi2.x);
-  float logZn = log2(max(modVal, 1.000001f));
-  float nu = max(0.0f, float(n) + 1.0f - log2(max(logZn, 1e-6f)));
-  return float4(sampleNebulaGradient(nu), 1.0f);
+  float nu;
+  if (u.isSmoothColoring != 0u) {
+    float modVal = sqrt(zr2.x + zi2.x);
+    float logZn = log2(max(modVal, 1.000001f));
+    nu = max(0.0f, float(n) + 1.0f - log2(max(logZn, 1e-6f)));
+  } else {
+    nu = float(n);
+  }
+  return float4(samplePaletteGradient(nu, u), 1.0f);
 }
