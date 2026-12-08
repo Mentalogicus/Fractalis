@@ -4,5 +4,7 @@
 <dict>
 	<key>FractalisSentryDSN</key>
 	<string>$(FRACTALIS_SENTRY_DSN)</string>
+	<key>FractalisSentryEnvironment</key>
+	<string>$(FRACTALIS_SENTRY_ENV)</string>
 </dict>
 </plist>

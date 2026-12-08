@@ -67,7 +67,7 @@ xcodegen generate
 rm -rf "${ARCHIVE_PATH}" "${EXPORT_PATH}"
 mkdir -p "${ROOT_DIR}/build"
 
-EXTRA_ARCHIVE_FLAGS=()
+EXTRA_ARCHIVE_FLAGS=("FRACTALIS_SENTRY_ENV=testflight")
 if [ -n "${BUILD_NUMBER}" ]; then
   EXTRA_ARCHIVE_FLAGS+=("CURRENT_PROJECT_VERSION=${BUILD_NUMBER}")
 fi

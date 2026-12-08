@@ -56,7 +56,7 @@ final class CrashReportingService {
 
   private func refreshStoreKitEnvironmentIfNeeded(for state: ExplorerState) {
     #if !DEBUG
-      guard !hasRefreshedAppTransaction else { return }
+      guard !hasRefreshedAppTransaction, environment != .testflight else { return }
       hasRefreshedAppTransaction = true
       Task { @MainActor [weak self] in
         guard let self else { return }
@@ -138,16 +138,21 @@ final class CrashReportingService {
   private static func detectEnvironment(bundle: Bundle) -> CrashEnvironment {
     #if DEBUG
       return .debug
-    #elseif os(iOS)
-      if bundle.path(forResource: "embedded", ofType: "mobileprovision") != nil {
-        return .testflight
-      }
-      return .production
     #else
-      let profileURL = bundle.bundleURL.appendingPathComponent("Contents/embedded.provisionprofile")
-      if FileManager.default.fileExists(atPath: profileURL.path) {
+      let configured = bundle.object(forInfoDictionaryKey: "FractalisSentryEnvironment") as? String
+      if configured?.lowercased() == "testflight" {
         return .testflight
       }
+      #if os(iOS)
+        if bundle.path(forResource: "embedded", ofType: "mobileprovision") != nil {
+          return .testflight
+        }
+      #else
+        let profileURL = bundle.bundleURL.appendingPathComponent("Contents/embedded.provisionprofile")
+        if FileManager.default.fileExists(atPath: profileURL.path) {
+          return .testflight
+        }
+      #endif
       return .production
     #endif
   }
