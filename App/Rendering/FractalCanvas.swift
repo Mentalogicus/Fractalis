@@ -22,6 +22,7 @@ import SwiftUI
   }
 
   struct FractalCanvas: UIViewRepresentable {
+    let snapshot: RenderSnapshot
     let viewModel: ExplorerViewModel
 
     func makeCoordinator() -> Coordinator {
@@ -37,12 +38,16 @@ import SwiftUI
       view.clearColor = MTLClearColor(red: 0.024, green: 0.016, blue: 0.051, alpha: 1.0)
       view.isMultipleTouchEnabled = true
 
-      context.coordinator.attach(to: view)
+      context.coordinator.attach(to: view, initialSnapshot: snapshot)
       return view
     }
 
     func updateUIView(_ uiView: InteractiveFractalMTKView, context: Context) {
-      context.coordinator.sync(to: uiView)
+      context.coordinator.sync(snapshot, to: uiView)
+    }
+
+    static func dismantleUIView(_ uiView: InteractiveFractalMTKView, coordinator: Coordinator) {
+      coordinator.detach(from: uiView)
     }
 
     @MainActor
@@ -56,12 +61,12 @@ import SwiftUI
         self.viewModel = viewModel
       }
 
-      func attach(to view: InteractiveFractalMTKView) {
+      func attach(to view: InteractiveFractalMTKView, initialSnapshot: RenderSnapshot) {
         guard let device = view.device,
           let metalRenderer = FractalMetalRenderer(
             device: device,
             pixelFormat: view.colorPixelFormat,
-            initialSnapshot: viewModel.renderSnapshot
+            initialSnapshot: initialSnapshot
           )
         else {
           viewModel.markMetalUnavailable()
@@ -110,8 +115,15 @@ import SwiftUI
         view.addGestureRecognizer(singleTap)
       }
 
-      func sync(to view: InteractiveFractalMTKView) {
-        renderer?.updateSnapshot(viewModel.renderSnapshot, in: view)
+      func sync(_ snapshot: RenderSnapshot, to view: InteractiveFractalMTKView) {
+        renderer?.updateSnapshot(snapshot, in: view)
+      }
+
+      func detach(from view: InteractiveFractalMTKView) {
+        view.isPaused = true
+        view.delegate = nil
+        view.onLayout = nil
+        renderer = nil
       }
 
       func gestureRecognizer(
@@ -296,6 +308,7 @@ import SwiftUI
   }
 
   struct FractalCanvas: NSViewRepresentable {
+    let snapshot: RenderSnapshot
     let viewModel: ExplorerViewModel
 
     func makeCoordinator() -> Coordinator {
@@ -310,12 +323,16 @@ import SwiftUI
       view.colorPixelFormat = .bgra8Unorm
       view.clearColor = MTLClearColor(red: 0.024, green: 0.016, blue: 0.051, alpha: 1.0)
 
-      context.coordinator.attach(to: view)
+      context.coordinator.attach(to: view, initialSnapshot: snapshot)
       return view
     }
 
     func updateNSView(_ nsView: InteractiveFractalMTKView, context: Context) {
-      context.coordinator.sync(to: nsView)
+      context.coordinator.sync(snapshot, to: nsView)
+    }
+
+    static func dismantleNSView(_ nsView: InteractiveFractalMTKView, coordinator: Coordinator) {
+      coordinator.detach(from: nsView)
     }
 
     @MainActor
@@ -327,12 +344,12 @@ import SwiftUI
         self.viewModel = viewModel
       }
 
-      func attach(to view: InteractiveFractalMTKView) {
+      func attach(to view: InteractiveFractalMTKView, initialSnapshot: RenderSnapshot) {
         guard let device = view.device,
           let metalRenderer = FractalMetalRenderer(
             device: device,
             pixelFormat: view.colorPixelFormat,
-            initialSnapshot: viewModel.renderSnapshot
+            initialSnapshot: initialSnapshot
           )
         else {
           viewModel.markMetalUnavailable()
@@ -386,8 +403,15 @@ import SwiftUI
         }
       }
 
-      func sync(to view: InteractiveFractalMTKView) {
-        renderer?.updateSnapshot(viewModel.renderSnapshot, in: view)
+      func sync(_ snapshot: RenderSnapshot, to view: InteractiveFractalMTKView) {
+        renderer?.updateSnapshot(snapshot, in: view)
+      }
+
+      func detach(from view: InteractiveFractalMTKView) {
+        view.isPaused = true
+        view.delegate = nil
+        view.onLayout = nil
+        renderer = nil
       }
     }
   }

@@ -66,19 +66,21 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
   }
 
   func updateSnapshot(_ next: LinkedJuliaSnapshot, in view: MTKView) {
-    let wasCycling = snapshot.isCyclingPalette
     snapshot = next
+    applyDisplayMode(to: view)
+  }
 
-    if next.isCyclingPalette != wasCycling {
-      if next.isCyclingPalette {
-        view.enableSetNeedsDisplay = false
-        view.isPaused = false
-      } else {
-        view.isPaused = true
-        view.enableSetNeedsDisplay = true
-        requestDraw(in: view)
-      }
-    } else if !next.isCyclingPalette {
+  func handleLayout(in view: MTKView) {
+    applyDisplayMode(to: view)
+  }
+
+  func applyDisplayMode(to view: MTKView) {
+    if snapshot.isCyclingPalette {
+      view.enableSetNeedsDisplay = false
+      view.isPaused = false
+    } else {
+      view.isPaused = true
+      view.enableSetNeedsDisplay = true
       requestDraw(in: view)
     }
   }
@@ -87,15 +89,14 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
     guard view.bounds.width > 0, view.bounds.height > 0 else { return }
     #if os(iOS)
       view.setNeedsDisplay()
+      view.layer.setNeedsDisplay()
     #else
       view.setNeedsDisplay(view.bounds)
     #endif
   }
 
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-    if !snapshot.isCyclingPalette {
-      requestDraw(in: view)
-    }
+    applyDisplayMode(to: view)
   }
 
   func draw(in view: MTKView) {
@@ -251,6 +252,7 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
   }
 
   struct LinkedJuliaPreviewCanvas: UIViewRepresentable {
+    let snapshot: LinkedJuliaSnapshot
     let viewModel: ExplorerViewModel
 
     func makeCoordinator() -> Coordinator {
@@ -265,12 +267,16 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
       view.colorPixelFormat = .bgra8Unorm
       view.clearColor = MTLClearColor(red: 0.024, green: 0.016, blue: 0.051, alpha: 1.0)
       view.isUserInteractionEnabled = false
-      context.coordinator.attach(to: view)
+      context.coordinator.attach(to: view, initialSnapshot: snapshot)
       return view
     }
 
     func updateUIView(_ uiView: LinkedJuliaMTKView, context: Context) {
-      context.coordinator.sync(to: uiView)
+      context.coordinator.sync(snapshot, to: uiView)
+    }
+
+    static func dismantleUIView(_ uiView: LinkedJuliaMTKView, coordinator: Coordinator) {
+      coordinator.detach(from: uiView)
     }
 
     @MainActor
@@ -282,12 +288,12 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
         self.viewModel = viewModel
       }
 
-      func attach(to view: LinkedJuliaMTKView) {
+      func attach(to view: LinkedJuliaMTKView, initialSnapshot: LinkedJuliaSnapshot) {
         guard let device = view.device else { return }
         let metalRenderer = LinkedJuliaMetalRenderer(
           device: device,
           pixelFormat: view.colorPixelFormat,
-          initialSnapshot: viewModel.linkedJuliaSnapshot
+          initialSnapshot: initialSnapshot
         )
         metalRenderer?.readLivePaletteOffset = { [weak viewModel] in
           viewModel?.livePaletteOffset ?? 0.0
@@ -295,12 +301,20 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
         renderer = metalRenderer
         view.delegate = metalRenderer
         view.onLayout = { [weak metalRenderer] mtkView in
-          metalRenderer?.requestDraw(in: mtkView)
+          metalRenderer?.handleLayout(in: mtkView)
         }
+        metalRenderer?.applyDisplayMode(to: view)
       }
 
-      func sync(to view: LinkedJuliaMTKView) {
-        renderer?.updateSnapshot(viewModel.linkedJuliaSnapshot, in: view)
+      func sync(_ snapshot: LinkedJuliaSnapshot, to view: LinkedJuliaMTKView) {
+        renderer?.updateSnapshot(snapshot, in: view)
+      }
+
+      func detach(from view: LinkedJuliaMTKView) {
+        view.isPaused = true
+        view.delegate = nil
+        view.onLayout = nil
+        renderer = nil
       }
     }
   }
@@ -322,6 +336,7 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
   }
 
   struct LinkedJuliaPreviewCanvas: NSViewRepresentable {
+    let snapshot: LinkedJuliaSnapshot
     let viewModel: ExplorerViewModel
 
     func makeCoordinator() -> Coordinator {
@@ -335,12 +350,16 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
       view.autoResizeDrawable = true
       view.colorPixelFormat = .bgra8Unorm
       view.clearColor = MTLClearColor(red: 0.024, green: 0.016, blue: 0.051, alpha: 1.0)
-      context.coordinator.attach(to: view)
+      context.coordinator.attach(to: view, initialSnapshot: snapshot)
       return view
     }
 
     func updateNSView(_ nsView: LinkedJuliaMTKView, context: Context) {
-      context.coordinator.sync(to: nsView)
+      context.coordinator.sync(snapshot, to: nsView)
+    }
+
+    static func dismantleNSView(_ nsView: LinkedJuliaMTKView, coordinator: Coordinator) {
+      coordinator.detach(from: nsView)
     }
 
     @MainActor
@@ -352,12 +371,12 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
         self.viewModel = viewModel
       }
 
-      func attach(to view: LinkedJuliaMTKView) {
+      func attach(to view: LinkedJuliaMTKView, initialSnapshot: LinkedJuliaSnapshot) {
         guard let device = view.device else { return }
         let metalRenderer = LinkedJuliaMetalRenderer(
           device: device,
           pixelFormat: view.colorPixelFormat,
-          initialSnapshot: viewModel.linkedJuliaSnapshot
+          initialSnapshot: initialSnapshot
         )
         metalRenderer?.readLivePaletteOffset = { [weak viewModel] in
           viewModel?.livePaletteOffset ?? 0.0
@@ -365,12 +384,20 @@ final class LinkedJuliaMetalRenderer: NSObject, MTKViewDelegate {
         renderer = metalRenderer
         view.delegate = metalRenderer
         view.onLayout = { [weak metalRenderer] mtkView in
-          metalRenderer?.requestDraw(in: mtkView)
+          metalRenderer?.handleLayout(in: mtkView)
         }
+        metalRenderer?.applyDisplayMode(to: view)
       }
 
-      func sync(to view: LinkedJuliaMTKView) {
-        renderer?.updateSnapshot(viewModel.linkedJuliaSnapshot, in: view)
+      func sync(_ snapshot: LinkedJuliaSnapshot, to view: LinkedJuliaMTKView) {
+        renderer?.updateSnapshot(snapshot, in: view)
+      }
+
+      func detach(from view: LinkedJuliaMTKView) {
+        view.isPaused = true
+        view.delegate = nil
+        view.onLayout = nil
+        renderer = nil
       }
     }
   }
