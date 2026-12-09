@@ -76,23 +76,56 @@ struct ChaosFrameLegendPill: View {
 
 struct ChaosOverlayBar: View {
   let viewModel: ExplorerViewModel
+  let usesSingleRow: Bool
 
   private var chaos: ChaosSettings { viewModel.state.chaos }
   private var activePresetTitle: String { chaos.activePreset.name }
   private var isEditingFrames: Bool { viewModel.state.isEditingChaosFrames }
 
   var body: some View {
-    VStack(spacing: DesignTokens.Spacing.sm) {
-      topRow
-      bottomRow
+    if usesSingleRow {
+      singleRowCapsule
+    } else {
+      VStack(spacing: DesignTokens.Spacing.sm) {
+        topRow
+        bottomRow
+      }
+      .padding(.horizontal, DesignTokens.Spacing.md)
+      .padding(.vertical, DesignTokens.Spacing.sm + 2)
+      .background(
+        RoundedRectangle(cornerRadius: 24, style: .continuous)
+          .fill(DesignTokens.Colors.background.opacity(0.74))
+      )
+      .glassEffect(.regular, in: .rect(cornerRadius: 24))
     }
-    .padding(.horizontal, DesignTokens.Spacing.md)
-    .padding(.vertical, DesignTokens.Spacing.sm + 2)
+  }
+
+  private var singleRowCapsule: some View {
+    HStack(spacing: DesignTokens.Spacing.xs + 2) {
+      presetMenu
+
+      if isEditingFrames {
+        frameEditButtons
+      }
+
+      actionButtons
+
+      editFramesButton
+
+      Text(viewModel.formattedChaosPoints)
+        .font(DesignTokens.Typography.numeric)
+        .monospacedDigit()
+        .foregroundStyle(DesignTokens.Colors.textSecondary)
+        .lineLimit(1)
+        .padding(.horizontal, DesignTokens.Spacing.xs)
+    }
+    .padding(.horizontal, DesignTokens.Spacing.sm + 2)
+    .padding(.vertical, DesignTokens.Spacing.xs + 3)
     .background(
-      RoundedRectangle(cornerRadius: 24, style: .continuous)
-        .fill(DesignTokens.Colors.background.opacity(0.74))
+      Capsule(style: .continuous)
+        .fill(DesignTokens.Colors.background.opacity(0.76))
     )
-    .glassEffect(.regular, in: .rect(cornerRadius: 24))
+    .glassEffect(.regular, in: .capsule)
   }
 
   private var topRow: some View {
@@ -109,6 +142,20 @@ struct ChaosOverlayBar: View {
         frameEditButtons
       }
 
+      actionButtons
+
+      Spacer(minLength: DesignTokens.Spacing.xs)
+
+      Text(viewModel.formattedChaosPoints)
+        .font(DesignTokens.Typography.numeric)
+        .monospacedDigit()
+        .foregroundStyle(DesignTokens.Colors.textSecondary)
+        .lineLimit(1)
+    }
+  }
+
+  private var actionButtons: some View {
+    HStack(spacing: DesignTokens.Spacing.xs) {
       iconPillButton(
         systemImage: "dice",
         label: "Randomize fractal",
@@ -126,20 +173,12 @@ struct ChaosOverlayBar: View {
       }
 
       iconPillButton(
-        systemImage: "arrow.counterclockwise",
+        systemImage: "backward.end.fill",
         label: "Replay crystallization",
         isHighlighted: false
       ) {
         viewModel.replayChaos()
       }
-
-      Spacer(minLength: DesignTokens.Spacing.xs)
-
-      Text(viewModel.formattedChaosPoints)
-        .font(DesignTokens.Typography.numeric)
-        .monospacedDigit()
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .lineLimit(1)
     }
   }
 
@@ -174,18 +213,21 @@ struct ChaosOverlayBar: View {
   }
 
   private var editFramesButton: some View {
-    Button {
+    let showsCompactLabel = !(usesSingleRow && isEditingFrames)
+    return Button {
       viewModel.toggleEditingChaosFrames()
     } label: {
       HStack(spacing: DesignTokens.Spacing.xs) {
         Image(systemName: "square.on.square.dashed")
           .font(DesignTokens.Typography.caption.weight(.semibold))
-        Text("Edit Frames")
-          .font(DesignTokens.Typography.caption.weight(.semibold))
-          .lineLimit(1)
+        if showsCompactLabel {
+          Text("Edit Frames")
+            .font(DesignTokens.Typography.caption.weight(.semibold))
+            .lineLimit(1)
+        }
       }
       .foregroundStyle(isEditingFrames ? DesignTokens.Colors.onPrimary : DesignTokens.Colors.textPrimary)
-      .padding(.horizontal, DesignTokens.Spacing.md - 4)
+      .padding(.horizontal, showsCompactLabel ? DesignTokens.Spacing.md - 4 : DesignTokens.Spacing.sm)
       .padding(.vertical, DesignTokens.Spacing.xs + 2)
       .background(
         Capsule(style: .continuous)
@@ -194,6 +236,7 @@ struct ChaosOverlayBar: View {
     }
     .buttonStyle(.plain)
     .fixedSize()
+    .accessibilityLabel(isEditingFrames ? "Done editing frames" : "Edit copy frames")
     .help("Edit copy frames directly on the canvas")
   }
 
@@ -256,26 +299,16 @@ struct ChaosOverlayBar: View {
       Image(systemName: "leaf")
         .font(DesignTokens.Typography.caption)
 
-      ZStack(alignment: .leading) {
-        ForEach(ChaosPreset.curated) { preset in
-          Text(preset.name)
-            .font(DesignTokens.Typography.caption.weight(.semibold))
-            .lineLimit(1)
-            .hidden()
-            .accessibilityHidden(true)
-        }
-
-        Text(activePresetTitle)
-          .font(DesignTokens.Typography.caption.weight(.semibold))
-          .lineLimit(1)
-          .contentTransition(.identity)
-      }
+      Text(activePresetTitle)
+        .font(DesignTokens.Typography.caption.weight(.semibold))
+        .lineLimit(1)
+        .contentTransition(.identity)
 
       Image(systemName: "chevron.up.chevron.down")
         .font(.caption2.weight(.semibold))
     }
     .foregroundStyle(DesignTokens.Colors.primary)
-    .padding(.horizontal, DesignTokens.Spacing.md - 2)
+    .padding(.horizontal, DesignTokens.Spacing.md - 4)
     .padding(.vertical, DesignTokens.Spacing.xs + 2)
     .background(
       Capsule(style: .continuous)

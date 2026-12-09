@@ -84,14 +84,25 @@ struct ExplorerScreen: View {
 
   @ToolbarContentBuilder
   private var explorerToolbar: some ToolbarContent {
-    ToolbarItem(placement: .principal) {
-      FractalSwitcher(
-        activeFractal: Binding(
-          get: { viewModel.state.activeFractal },
-          set: { viewModel.switchFractal(to: $0) }
+    #if os(iOS)
+      ToolbarItem(placement: .topBarLeading) {
+        FractalSwitcher(
+          activeFractal: Binding(
+            get: { viewModel.state.activeFractal },
+            set: { viewModel.switchFractal(to: $0) }
+          )
         )
-      )
-    }
+      }
+    #else
+      ToolbarItem(placement: .navigation) {
+        FractalSwitcher(
+          activeFractal: Binding(
+            get: { viewModel.state.activeFractal },
+            set: { viewModel.switchFractal(to: $0) }
+          )
+        )
+      }
+    #endif
 
     ToolbarItemGroup(placement: .primaryAction) {
       StepBackButton(isEnabled: viewModel.state.canStepBack) {
@@ -117,11 +128,15 @@ struct ExplorerScreen: View {
   }
 
   private var showsJuliaOverlay: Bool {
-    viewModel.state.activeFractal == .julia && !viewModel.state.isControlsOpen && !viewModel.state.isPaletteBarOpen
+    viewModel.state.activeFractal == .julia
+      && !(usesCompactSheet && viewModel.state.isControlsOpen)
+      && !viewModel.state.isPaletteBarOpen
   }
 
   private var showsChaosOverlay: Bool {
-    viewModel.state.activeFractal == .chaos && !viewModel.state.isControlsOpen && !viewModel.state.isPaletteBarOpen
+    viewModel.state.activeFractal == .chaos
+      && !(usesCompactSheet && viewModel.state.isControlsOpen)
+      && !viewModel.state.isPaletteBarOpen
   }
 
   private var showsChaosFrames: Bool {
@@ -166,7 +181,7 @@ struct ExplorerScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         if showsSplitPane {
-          LinkedJuliaSplitPane(viewModel: viewModel)
+          LinkedJuliaSplitPane(viewModel: viewModel, isCompactHeight: isCompactHeight)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.move(edge: .trailing).combined(with: .opacity))
         }
@@ -206,8 +221,7 @@ struct ExplorerScreen: View {
       if showsPaletteOverlay {
         PaletteOverlayBar(
           viewModel: viewModel,
-          usesSideBySideSliders: isCompactHeight,
-          onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
+          usesSideBySideSliders: isCompactHeight
         )
         .frame(maxWidth: isCompactHeight ? 600 : 440)
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -216,8 +230,7 @@ struct ExplorerScreen: View {
           .frame(maxWidth: isCompactHeight ? 590 : 440)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       } else if showsChaosOverlay {
-        chaosOverlayStack
-          .frame(maxWidth: isCompactHeight ? 540 : 440)
+        chaosOverlayStack(usesSingleRow: true)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
 
@@ -244,8 +257,7 @@ struct ExplorerScreen: View {
     if showsPaletteOverlay {
       PaletteOverlayBar(
         viewModel: viewModel,
-        usesSideBySideSliders: false,
-        onClose: { viewModel.setPaletteBarOpen(false, isCompactSheet: usesCompactSheet) }
+        usesSideBySideSliders: false
       )
       .padding(.horizontal, DesignTokens.Spacing.md)
       .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -254,13 +266,13 @@ struct ExplorerScreen: View {
         .padding(.horizontal, DesignTokens.Spacing.md)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     } else if showsChaosOverlay {
-      chaosOverlayStack
+      chaosOverlayStack(usesSingleRow: false)
         .padding(.horizontal, DesignTokens.Spacing.md)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
   }
 
-  private var chaosOverlayStack: some View {
+  private func chaosOverlayStack(usesSingleRow: Bool) -> some View {
     VStack(spacing: DesignTokens.Spacing.sm) {
       if showsChaosFrames && viewModel.isChaosLegendVisible {
         ChaosFrameLegendPill {
@@ -268,7 +280,7 @@ struct ExplorerScreen: View {
         }
         .transition(.scale(scale: 0.94).combined(with: .opacity))
       }
-      ChaosOverlayBar(viewModel: viewModel)
+      ChaosOverlayBar(viewModel: viewModel, usesSingleRow: usesSingleRow)
     }
   }
 
@@ -289,51 +301,34 @@ struct ExplorerScreen: View {
 
 struct FractalSwitcher: View {
   @Binding var activeFractal: FractalKind
-  @Namespace private var selectionNamespace
 
   var body: some View {
-    #if os(iOS)
-      HStack(spacing: 2) {
-        ForEach(FractalKind.allCases, id: \.self) { kind in
-          let isSelected = activeFractal == kind
-          Button {
-            withAnimation(.snappy(duration: 0.22)) {
-              activeFractal = kind
-            }
-          } label: {
+    Menu {
+      ForEach(Array(FractalKind.allCases.enumerated()), id: \.element) { index, kind in
+        Button {
+          activeFractal = kind
+        } label: {
+          if activeFractal == kind {
+            Label(LocalizedStringKey(kind.displayName), systemImage: "checkmark")
+          } else {
             Text(LocalizedStringKey(kind.displayName))
-              .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-              .lineLimit(1)
-              .fixedSize(horizontal: true, vertical: false)
-              .foregroundStyle(isSelected ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
-              .padding(.horizontal, 10)
-              .padding(.vertical, 6)
-              .background {
-                if isSelected {
-                  Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.16))
-                    .matchedGeometryEffect(id: "fractalSegment", in: selectionNamespace)
-                }
-              }
           }
-          .buttonStyle(.plain)
-          .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
+        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
       }
-      .padding(3)
-      .glassEffect(.regular, in: .capsule)
-      .fixedSize(horizontal: true, vertical: false)
-    #else
-      Picker("Fractal", selection: $activeFractal) {
-        ForEach(FractalKind.allCases, id: \.self) { kind in
-          Text(LocalizedStringKey(kind.displayName))
-            .tag(kind)
-        }
+    } label: {
+      HStack(spacing: DesignTokens.Spacing.xs) {
+        Text(LocalizedStringKey(activeFractal.displayName))
+          .font(.body.weight(.semibold))
+          .lineLimit(1)
+        Image(systemName: "chevron.down")
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(.secondary)
       }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      .frame(minWidth: 232, idealWidth: 244)
-    #endif
+      .padding(.horizontal, DesignTokens.Spacing.xs)
+    }
+    .accessibilityLabel("Fractal, \(activeFractal.displayName)")
+    .help("Choose fractal")
   }
 }
 

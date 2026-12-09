@@ -40,13 +40,22 @@ struct PaletteToggleButton: View {
 struct PaletteOverlayBar: View {
   let viewModel: ExplorerViewModel
   let usesSideBySideSliders: Bool
-  let onClose: () -> Void
+
+  @State private var isSpeedPopoverPresented = false
 
   private var densityLogBinding: Binding<Double> {
     Binding(
       get: { log2(viewModel.state.palette.density) },
       set: { viewModel.setPaletteDensity(pow(2.0, $0), isEditing: true) }
     )
+  }
+
+  private var showsColoringModeToggle: Bool {
+    viewModel.state.activeFractal != .chaos || viewModel.state.chaos.coloringMode == .density
+  }
+
+  private var canResetPalette: Bool {
+    !viewModel.state.palette.isDefault || viewModel.state.isCyclingPalette
   }
 
   var body: some View {
@@ -66,29 +75,97 @@ struct PaletteOverlayBar: View {
 
   private var headerRow: some View {
     HStack(spacing: DesignTokens.Spacing.sm) {
-      Text(viewModel.activePalette.name)
-        .font(DesignTokens.Typography.caption.weight(.semibold))
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
-        .lineLimit(1)
-        .contentTransition(.identity)
+      if showsColoringModeToggle {
+        coloringModeControl
+      }
 
       Spacer(minLength: 0)
 
-      cycleButton
-
-      Button(action: onClose) {
-        Image(systemName: "xmark")
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-          .frame(width: 28, height: 28)
-          .background(
-            Circle()
-              .fill(DesignTokens.Colors.surface.opacity(0.65))
-          )
-          .contentShape(Circle())
+      if canResetPalette {
+        Button("Reset") {
+          viewModel.resetPaletteSettings()
+        }
+        .font(DesignTokens.Typography.caption.weight(.semibold))
+        .foregroundStyle(DesignTokens.Colors.textSecondary)
+        .buttonStyle(.plain)
+        .padding(.horizontal, DesignTokens.Spacing.xs)
+        .accessibilityLabel("Reset colour settings")
+        .help("Reset colour settings")
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Close Colour Palettes")
+
+      cycleSpeedButton
+      cycleButton
+    }
+  }
+
+  private var coloringModeControl: some View {
+    HStack(spacing: 2) {
+      ForEach(ColoringMode.allCases, id: \.self) { mode in
+        let isSelected = viewModel.state.palette.coloringMode == mode
+        Button {
+          viewModel.setColoringMode(mode)
+        } label: {
+          Text(LocalizedStringKey(mode.displayName))
+            .font(.system(size: 11, weight: .semibold))
+            .lineLimit(1)
+            .foregroundStyle(isSelected ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(
+              Capsule(style: .continuous)
+                .fill(isSelected ? DesignTokens.Colors.primary.opacity(0.32) : Color.clear)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+      }
+    }
+    .padding(2)
+    .background(
+      Capsule(style: .continuous)
+        .fill(Color.white.opacity(0.08))
+        .overlay(
+          Capsule(style: .continuous)
+            .stroke(Color.white.opacity(0.14), lineWidth: 0.75)
+        )
+    )
+    .fixedSize()
+  }
+
+  private var cycleSpeedButton: some View {
+    Button {
+      isSpeedPopoverPresented.toggle()
+    } label: {
+      Text(viewModel.formattedCycleSpeed)
+        .font(DesignTokens.Typography.numeric)
+        .monospacedDigit()
+        .lineLimit(1)
+        .foregroundStyle(isSpeedPopoverPresented ? DesignTokens.Colors.primary : DesignTokens.Colors.textPrimary)
+        .padding(.horizontal, DesignTokens.Spacing.sm + 1)
+        .padding(.vertical, DesignTokens.Spacing.xs + 1)
+        .background(
+          Capsule(style: .continuous)
+            .fill(
+              isSpeedPopoverPresented
+                ? DesignTokens.Colors.primaryTint.opacity(0.85)
+                : Color.white.opacity(0.08)
+            )
+            .overlay(
+              Capsule(style: .continuous)
+                .stroke(
+                  isSpeedPopoverPresented ? DesignTokens.Colors.primary : Color.white.opacity(0.16),
+                  lineWidth: 0.75
+                )
+            )
+        )
+        .fixedSize()
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Cycle speed, \(viewModel.formattedCycleSpeed)")
+    .help("Adjust colour cycle speed")
+    .popover(isPresented: $isSpeedPopoverPresented, arrowEdge: .bottom) {
+      VerticalCycleSpeedPopover(viewModel: viewModel)
+        .presentationCompactAdaptation(.popover)
     }
   }
 
@@ -185,6 +262,83 @@ struct PaletteOverlayBar: View {
         densitySlider
       }
     }
+  }
+}
+
+/// Compact vertical slider popover for adjusting colour cycle speed live while watching the canvas.
+private struct VerticalCycleSpeedPopover: View {
+  let viewModel: ExplorerViewModel
+
+  private static let trackHeight: CGFloat = 132
+  private static let minSpeed = PaletteSettings.cycleSpeedRange.lowerBound
+  private static let maxSpeed = PaletteSettings.cycleSpeedRange.upperBound
+
+  private var normalizedValue: Double {
+    let clamped = min(max(viewModel.state.palette.cycleSpeed, Self.minSpeed), Self.maxSpeed)
+    return (clamped - Self.minSpeed) / max(Self.maxSpeed - Self.minSpeed, 1e-6)
+  }
+
+  var body: some View {
+    VStack(spacing: DesignTokens.Spacing.sm) {
+      Text(viewModel.formattedCycleSpeed)
+        .font(DesignTokens.Typography.numeric)
+        .monospacedDigit()
+        .foregroundStyle(DesignTokens.Colors.primary)
+
+      verticalTrack
+        .frame(width: 44, height: Self.trackHeight)
+        .contentShape(Rectangle())
+        .gesture(
+          DragGesture(minimumDistance: 0)
+            .onChanged { value in
+              viewModel.setCycleSpeed(speedForLocationY(value.location.y), isEditing: true)
+            }
+            .onEnded { value in
+              viewModel.setCycleSpeed(speedForLocationY(value.location.y), isEditing: false)
+            }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cycle speed")
+        .accessibilityValue(viewModel.formattedCycleSpeed)
+        .accessibilityAdjustableAction { direction in
+          let delta = direction == .increment ? 0.2 : -0.2
+          viewModel.setCycleSpeed(viewModel.state.palette.cycleSpeed + delta, isEditing: false)
+        }
+
+      Text("0.2×")
+        .font(.system(size: 10, weight: .medium, design: .monospaced))
+        .foregroundStyle(.secondary)
+    }
+    .padding(.horizontal, DesignTokens.Spacing.sm)
+    .padding(.vertical, DesignTokens.Spacing.md - 4)
+    .frame(width: 60)
+  }
+
+  private var verticalTrack: some View {
+    let fillHeight = CGFloat(normalizedValue) * Self.trackHeight
+    let thumbY = Self.trackHeight - fillHeight
+
+    return ZStack(alignment: .bottom) {
+      Capsule(style: .continuous)
+        .fill(Color.white.opacity(0.18))
+        .frame(width: 6, height: Self.trackHeight)
+
+      Capsule(style: .continuous)
+        .fill(DesignTokens.Colors.primary)
+        .frame(width: 6, height: max(6, fillHeight))
+
+      Circle()
+        .fill(Color.white)
+        .frame(width: 18, height: 18)
+        .shadow(color: Color.black.opacity(0.35), radius: 4, x: 0, y: 2)
+        .position(x: 22, y: min(max(9, thumbY), Self.trackHeight - 9))
+    }
+  }
+
+  private func speedForLocationY(_ locationY: CGFloat) -> Double {
+    let fraction = 1.0 - min(max(Double(locationY / Self.trackHeight), 0.0), 1.0)
+    let raw = Self.minSpeed + fraction * (Self.maxSpeed - Self.minSpeed)
+    return (raw * 10.0).rounded() / 10.0
   }
 }
 
