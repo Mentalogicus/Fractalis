@@ -65,8 +65,10 @@ extension ExplorerEngine {
   }
 
   /// Gently clamps the linked crosshair inside the visible Mandelbrot canvas inset after pan/zoom/reset.
-  public mutating func clampLinkedJuliaPointIfNeeded(viewportSize: Size2D, inset: Double = 28.0) {
-    guard state.isMandelbrotToJuliaActive, state.activeFractal == .mandelbrot else { return }
+  /// Returns `true` only when the linked coordinate actually changed.
+  @discardableResult
+  public mutating func clampLinkedJuliaPointIfNeeded(viewportSize: Size2D, inset: Double = 28.0) -> Bool {
+    guard state.isMandelbrotToJuliaActive, state.activeFractal == .mandelbrot else { return false }
     let current = ComplexBigPoint(real: state.linkedJuliaRealBig, imag: state.linkedJuliaImagBig)
     let result = FractalMath.clampedLinkedPoint(
       current,
@@ -74,10 +76,10 @@ extension ExplorerEngine {
       viewport: state.mandelbrotView,
       inset: inset
     )
-    if result.wasClamped {
-      state.linkedJuliaRealBig = result.point.real
-      state.linkedJuliaImagBig = result.point.imag
-    }
+    guard result.wasClamped else { return false }
+    state.linkedJuliaRealBig = result.point.real
+    state.linkedJuliaImagBig = result.point.imag
+    return true
   }
 
   /// Promotes the current linked Mandelbrot point `c` into full-screen Julia exploration at full precision.

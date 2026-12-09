@@ -25,8 +25,8 @@ enum CoordinatesBadgeState: Equatable {
 @MainActor
 @Observable
 final class ExplorerViewModel {
-  var engine: ExplorerEngine
-  private let store: ExplorerStateStore
+  @ObservationIgnored var engine: ExplorerEngine
+  @ObservationIgnored private let store: ExplorerStateStore
   let crashReporting: CrashReportingService
 
   private(set) var state: ExplorerState
@@ -138,10 +138,9 @@ final class ExplorerViewModel {
   }
 
   func updateViewportSize(_ size: Size2D) {
-    guard size.width > 0, size.height > 0 else { return }
+    guard size.width > 0, size.height > 0, size != viewportSize else { return }
     viewportSize = size
-    if engine.state.isMandelbrotToJuliaActive {
-      engine.clampLinkedJuliaPointIfNeeded(viewportSize: size)
+    if engine.state.isMandelbrotToJuliaActive && engine.clampLinkedJuliaPointIfNeeded(viewportSize: size) {
       state = engine.state
     }
   }
