@@ -35,6 +35,7 @@ struct ExplorerScreen: View {
         }
       }
       .background(DesignTokens.Colors.background.ignoresSafeArea())
+      .navigationTitle("")
       .toolbar {
         if viewModel.isMetalAvailable {
           explorerToolbar
@@ -61,15 +62,6 @@ struct ExplorerScreen: View {
           .presentationBackgroundInteraction(.enabled(upThrough: defaultDetent))
           .presentationBackground(DesignTokens.Colors.background)
       }
-      .inspector(
-        isPresented: Binding(
-          get: { !usesCompactSheet && viewModel.state.isControlsOpen },
-          set: { viewModel.setControlsOpen($0, isCompactSheet: usesCompactSheet) }
-        )
-      ) {
-        ControlsPanel(viewModel: viewModel, showsCloseButton: false)
-          .inspectorColumnWidth(min: 280, ideal: 300, max: 340)
-      }
       .sheet(
         isPresented: Binding(
           get: { viewModel.isChaosInfoSheetPresented },
@@ -78,6 +70,15 @@ struct ExplorerScreen: View {
       ) {
         ChaosInfoSheet()
       }
+    }
+    .inspector(
+      isPresented: Binding(
+        get: { !usesCompactSheet && viewModel.state.isControlsOpen },
+        set: { viewModel.setControlsOpen($0, isCompactSheet: usesCompactSheet) }
+      )
+    ) {
+      ControlsPanel(viewModel: viewModel, showsCloseButton: false)
+        .inspectorColumnWidth(min: 280, ideal: 300, max: 340)
     }
     .tint(DesignTokens.Colors.primary)
   }
