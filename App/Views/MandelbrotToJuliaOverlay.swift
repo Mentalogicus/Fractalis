@@ -147,9 +147,6 @@ struct LinkedJuliaPiPCard: View {
 
       VStack {
         HStack {
-          miniCircleButton(systemImage: "xmark", label: "Close live Julia") {
-            viewModel.setMandelbrotToJuliaActive(false)
-          }
           Spacer()
           miniCircleButton(
             systemImage: "arrow.up.left.and.arrow.down.right",
@@ -243,6 +240,7 @@ struct LinkedJuliaPiPCard: View {
 /// Right-hand 50% live Julia preview pane for iPhone landscape, iPad, and macOS split-screen mode.
 struct LinkedJuliaSplitPane: View {
   let viewModel: ExplorerViewModel
+  let isCompactHeight: Bool
 
   var body: some View {
     ZStack {
@@ -254,7 +252,9 @@ struct LinkedJuliaSplitPane: View {
         }
 
       VStack {
-        HStack(spacing: DesignTokens.Spacing.sm) {
+        Spacer(minLength: 0)
+
+        HStack(alignment: .center, spacing: DesignTokens.Spacing.sm) {
           HStack(spacing: DesignTokens.Spacing.xs + 2) {
             Text("Julia")
               .font(DesignTokens.Typography.caption.weight(.semibold))
@@ -265,7 +265,7 @@ struct LinkedJuliaSplitPane: View {
               .lineLimit(1)
               .minimumScaleFactor(0.8)
           }
-          .padding(.horizontal, DesignTokens.Spacing.sm + 4)
+          .padding(.horizontal, DesignTokens.Spacing.md)
           .padding(.vertical, DesignTokens.Spacing.sm)
           .glassEffect(.regular, in: .capsule)
 
@@ -274,34 +274,19 @@ struct LinkedJuliaSplitPane: View {
           Button {
             viewModel.openLinkedJuliaFullScreen()
           } label: {
-            Label("Explore", systemImage: "arrow.up.left.and.arrow.down.right")
-              .font(DesignTokens.Typography.caption.weight(.semibold))
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+              .font(.body.weight(.medium))
               .foregroundStyle(DesignTokens.Colors.primary)
-              .padding(.horizontal, DesignTokens.Spacing.md)
-              .padding(.vertical, DesignTokens.Spacing.sm)
-          }
-          .buttonStyle(.plain)
-          .glassEffect(.regular, in: .capsule)
-          .help("Explore Julia full screen")
-
-          Button {
-            viewModel.setMandelbrotToJuliaActive(false)
-          } label: {
-            Image(systemName: "xmark")
-              .font(.caption.weight(.semibold))
-              .foregroundStyle(DesignTokens.Colors.textPrimary)
-              .frame(width: 34, height: 34)
+              .frame(width: 44, height: 44)
               .contentShape(Circle())
           }
           .buttonStyle(.plain)
           .glassEffect(.regular, in: .circle)
-          .accessibilityLabel("Close Mandelbrot to Julia")
-          .help("Close split view")
+          .accessibilityLabel("Explore Julia full screen")
+          .help("Explore Julia full screen")
         }
         .padding(.horizontal, DesignTokens.Spacing.md)
-        .padding(.top, DesignTokens.Spacing.sm)
-
-        Spacer(minLength: 0)
+        .padding(.bottom, isCompactHeight ? DesignTokens.Spacing.sm : DesignTokens.Spacing.md)
       }
     }
     .overlay(alignment: .leading) {

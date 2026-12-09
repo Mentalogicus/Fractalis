@@ -22,10 +22,6 @@ struct ChaosPresetSection: View {
 
   var body: some View {
     Section {
-      presetPicker
-        .listRowInsets(
-          EdgeInsets(top: DesignTokens.Spacing.sm, leading: 0, bottom: DesignTokens.Spacing.sm, trailing: 0))
-
       Picker("Colouring", selection: coloringModeBinding) {
         ForEach(ChaosColoringMode.allCases, id: \.self) { mode in
           Text(mode.displayName).tag(mode)
@@ -47,14 +43,6 @@ struct ChaosPresetSection: View {
       HStack(spacing: DesignTokens.Spacing.sm) {
         Text("Chaos Game")
         Spacer()
-        Button {
-          viewModel.randomizeChaosFractal()
-        } label: {
-          Label("Randomize fractal", systemImage: "dice")
-            .labelStyle(.iconOnly)
-        }
-        .buttonStyle(.borderless)
-        .help("Randomize fractal")
 
         Button {
           viewModel.isChaosInfoSheetPresented = true
@@ -65,34 +53,14 @@ struct ChaosPresetSection: View {
         .buttonStyle(.borderless)
         .help("How Chaos Game works")
 
-        Button {
+        Button("Reset") {
           viewModel.resetChaosPreset()
-        } label: {
-          Label("Reset", systemImage: "arrow.counterclockwise")
-            .labelStyle(.iconOnly)
         }
+        .font(DesignTokens.Typography.caption.weight(.semibold))
+        .textCase(nil)
         .buttonStyle(.borderless)
         .help("Reset preset")
       }
-    }
-  }
-
-  private var presetPicker: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: DesignTokens.Spacing.sm) {
-        ForEach(ChaosPreset.curated) { preset in
-          let isActive = preset.id == chaos.presetID
-          Button(preset.name) {
-            viewModel.selectChaosPreset(preset.id)
-          }
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.capsule)
-          .controlSize(.small)
-          .tint(isActive ? DesignTokens.Colors.primary : .secondary)
-          .fontWeight(isActive ? .semibold : .regular)
-        }
-      }
-      .padding(.horizontal, DesignTokens.Spacing.md)
     }
   }
 }
@@ -164,32 +132,6 @@ struct ChaosTransformSection: View {
           }
           .buttonStyle(.plain)
         }
-
-        Button {
-          viewModel.addChaosTransform()
-        } label: {
-          Image(systemName: "plus")
-            .font(.caption.weight(.bold))
-            .frame(width: 26, height: 26)
-            .background(Circle().fill(DesignTokens.Colors.background.opacity(0.6)))
-        }
-        .buttonStyle(.plain)
-        .disabled(!chaos.canAddTransform)
-        .opacity(chaos.canAddTransform ? 1 : 0.35)
-        .accessibilityLabel("Add transform")
-
-        Button {
-          viewModel.removeSelectedChaosTransform()
-        } label: {
-          Image(systemName: "minus")
-            .font(.caption.weight(.bold))
-            .frame(width: 26, height: 26)
-            .background(Circle().fill(DesignTokens.Colors.background.opacity(0.6)))
-        }
-        .buttonStyle(.plain)
-        .disabled(!chaos.canRemoveTransform)
-        .opacity(chaos.canRemoveTransform ? 1 : 0.35)
-        .accessibilityLabel("Remove selected transform")
       }
       .padding(.horizontal, DesignTokens.Spacing.md)
     }

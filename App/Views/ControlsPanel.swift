@@ -46,20 +46,9 @@ struct ControlsPanel: View {
 
         ChaosTransformSection(viewModel: viewModel)
           .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
-
-        ColourControls(viewModel: viewModel)
-          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
       } else {
         IterationsControl(viewModel: viewModel)
           .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
-
-        ColourControls(viewModel: viewModel)
-          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
-
-        if viewModel.state.activeFractal == .julia {
-          JuliaControls(viewModel: viewModel)
-            .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
-        }
 
         CoordinatesCard(viewModel: viewModel)
           .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
@@ -168,110 +157,6 @@ struct IterationsSlider: View {
   }
 }
 
-struct JuliaControls: View {
-  let viewModel: ExplorerViewModel
-
-  private var realBinding: Binding<Double> {
-    Binding(
-      get: { viewModel.state.juliaReal },
-      set: { viewModel.setJuliaReal($0, isEditing: true) }
-    )
-  }
-
-  private var imagBinding: Binding<Double> {
-    Binding(
-      get: { viewModel.state.juliaImag },
-      set: { viewModel.setJuliaImag($0, isEditing: true) }
-    )
-  }
-
-  var body: some View {
-    Section {
-      JuliaPresetPicker(
-        activePreset: viewModel.state.matchingJuliaPreset,
-        onSelect: { preset in
-          viewModel.selectJuliaPreset(preset)
-        }
-      )
-      .listRowInsets(EdgeInsets(top: DesignTokens.Spacing.sm, leading: 0, bottom: DesignTokens.Spacing.sm, trailing: 0))
-
-      ParameterSlider(
-        title: "Real (cₓ)",
-        formattedValue: viewModel.formattedJuliaReal,
-        value: realBinding,
-        range: FractalMath.juliaParameterRange,
-        step: 0.001,
-        onEditingChanged: { editing in
-          viewModel.setJuliaReal(viewModel.state.juliaReal, isEditing: editing)
-        }
-      )
-
-      ParameterSlider(
-        title: "Imaginary (cᵧ)",
-        formattedValue: viewModel.formattedJuliaImag,
-        value: imagBinding,
-        range: FractalMath.juliaParameterRange,
-        step: 0.001,
-        onEditingChanged: { editing in
-          viewModel.setJuliaImag(viewModel.state.juliaImag, isEditing: editing)
-        }
-      )
-    } header: {
-      HStack {
-        Text("Julia constant (c)")
-        Spacer()
-        if viewModel.pasteBadgeState != .hidden {
-          StatusBadge(
-            title: viewModel.pasteBadgeState == .pasted ? "Pasted" : "Invalid",
-            isError: viewModel.pasteBadgeState == .invalid
-          )
-        }
-        PasteJuliaConstantButton {
-          viewModel.pasteJuliaConstant()
-        }
-      }
-      .animation(.easeInOut(duration: 0.15), value: viewModel.pasteBadgeState)
-    }
-  }
-}
-
-struct PasteJuliaConstantButton: View {
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      Label("Paste coordinates into c", systemImage: "doc.on.clipboard")
-        .labelStyle(.iconOnly)
-    }
-    .buttonStyle(.borderless)
-    .help("Paste coordinates into c")
-  }
-}
-
-struct JuliaPresetPicker: View {
-  let activePreset: JuliaPreset?
-  let onSelect: (JuliaPreset) -> Void
-
-  var body: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: DesignTokens.Spacing.sm) {
-        ForEach(JuliaPreset.curated) { preset in
-          let isActive = preset == activePreset
-          Button(preset.name) {
-            onSelect(preset)
-          }
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.capsule)
-          .controlSize(.small)
-          .tint(isActive ? DesignTokens.Colors.primary : .secondary)
-          .fontWeight(isActive ? .semibold : .regular)
-        }
-      }
-      .padding(.horizontal, DesignTokens.Spacing.md)
-    }
-  }
-}
-
 struct ParameterSlider: View {
   let title: LocalizedStringKey
   let formattedValue: String
@@ -304,20 +189,6 @@ struct CoordinatesCard: View {
         centerImag: viewModel.formattedCenterImag,
         zoom: viewModel.formattedZoom
       )
-
-      if viewModel.state.activeFractal == .mandelbrot {
-        ExploreJuliaHereButton {
-          viewModel.exploreJuliaHere()
-        }
-        .listRowInsets(
-          EdgeInsets(
-            top: DesignTokens.Spacing.sm,
-            leading: DesignTokens.Spacing.md,
-            bottom: DesignTokens.Spacing.sm,
-            trailing: DesignTokens.Spacing.md
-          )
-        )
-      }
     } header: {
       HStack(spacing: DesignTokens.Spacing.sm) {
         Text("Coordinates")
@@ -401,15 +272,7 @@ struct CopyCoordinatesButton: View {
   }
 }
 
-struct ExploreJuliaHereButton: View {
-  let action: () -> Void
-
-  var body: some View {
-    PrimaryButton("Explore Julia here", systemImage: "sparkles", action: action)
-  }
-}
-
-private struct StatusBadge: View {
+struct StatusBadge: View {
   let title: LocalizedStringKey
   let systemImage: String?
   let isError: Bool

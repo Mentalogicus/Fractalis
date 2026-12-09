@@ -25,10 +25,18 @@ struct JuliaOverlayBar: View {
 
   var body: some View {
     VStack(spacing: usesSideBySideSliders ? DesignTokens.Spacing.xs : DesignTokens.Spacing.sm) {
-      HStack {
+      HStack(spacing: DesignTokens.Spacing.sm) {
         presetMenu
         Spacer(minLength: 0)
+        if viewModel.pasteBadgeState != .hidden {
+          StatusBadge(
+            title: viewModel.pasteBadgeState == .pasted ? "Pasted" : "Invalid",
+            isError: viewModel.pasteBadgeState == .invalid
+          )
+        }
+        pasteButton
       }
+      .animation(.easeInOut(duration: 0.15), value: viewModel.pasteBadgeState)
 
       slidersContent
     }
@@ -72,25 +80,33 @@ struct JuliaOverlayBar: View {
     }
   }
 
+  private var pasteButton: some View {
+    Button {
+      viewModel.pasteJuliaConstant()
+    } label: {
+      Image(systemName: "doc.on.clipboard")
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(DesignTokens.Colors.textPrimary)
+        .frame(width: 30, height: 30)
+        .background(
+          Circle()
+            .fill(DesignTokens.Colors.surface.opacity(0.9))
+        )
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Paste coordinates into c")
+    .help("Paste coordinates into c")
+  }
+
   private var presetPillLabel: some View {
     HStack(spacing: DesignTokens.Spacing.xs) {
-      Image(systemName: "sparkles")
+      Image(systemName: "atom")
         .font(DesignTokens.Typography.caption)
 
-      ZStack(alignment: .leading) {
-        ForEach(JuliaPreset.curated) { preset in
-          Text(preset.name)
-            .font(DesignTokens.Typography.caption.weight(.semibold))
-            .lineLimit(1)
-            .hidden()
-            .accessibilityHidden(true)
-        }
-
-        Text(activePresetTitle)
-          .font(DesignTokens.Typography.caption.weight(.semibold))
-          .lineLimit(1)
-          .contentTransition(.identity)
-      }
+      Text(activePresetTitle)
+        .font(DesignTokens.Typography.caption.weight(.semibold))
+        .lineLimit(1)
+        .contentTransition(.identity)
 
       Image(systemName: "chevron.up.chevron.down")
         .font(.caption2.weight(.semibold))
