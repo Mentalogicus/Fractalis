@@ -191,4 +191,41 @@ struct MandelbrotToJuliaTests {
     let clampedAgain = engine.clampLinkedJuliaPointIfNeeded(viewportSize: landscapeSplit)
     #expect(!clampedAgain)
   }
+
+  @Test("Re-entering linked Julia mode after full-screen Julia continues updating coordinates on cursor moves")
+  func linkedJuliaRoundTripAfterFullScreenJulia() {
+    let landscapeSplit = Size2D(width: 426, height: 393)
+    var engine = ExplorerEngine()
+    engine.state.mandelbrotView = ViewportState(
+      centerReal: DoubleFloat(-0.55),
+      centerImag: DoubleFloat(0.49),
+      zoom: 28.7
+    )
+
+    // 1. Open linked Julia in landscape and move cursor
+    engine.toggleMandelbrotToJulia(viewportSize: landscapeSplit)
+    #expect(engine.state.isMandelbrotToJuliaActive)
+    engine.setLinkedJuliaPoint(at: Point2D(x: 120, y: 200), viewportSize: landscapeSplit)
+    let firstReal = engine.state.linkedJuliaRealBig
+    let firstImag = engine.state.linkedJuliaImagBig
+
+    // 2. Promote to full-screen Julia
+    engine.openLinkedJuliaFullScreen()
+    #expect(engine.state.activeFractal == .julia)
+    #expect(!engine.state.isMandelbrotToJuliaActive)
+
+    // 3. Return to Mandelbrot and re-enable linked Julia mode
+    engine.switchFractal(to: .mandelbrot)
+    engine.toggleMandelbrotToJulia(viewportSize: landscapeSplit)
+    #expect(engine.state.isMandelbrotToJuliaActive)
+    #expect(engine.state.linkedJuliaRealBig == firstReal)
+    #expect(engine.state.linkedJuliaImagBig == firstImag)
+
+    // 4. Move cursor to a new location and verify linked Julia coordinates update
+    engine.setLinkedJuliaPoint(at: Point2D(x: 310, y: 110), viewportSize: landscapeSplit)
+    #expect(engine.state.linkedJuliaRealBig != firstReal)
+    #expect(engine.state.linkedJuliaImagBig != firstImag)
+    #expect(abs(engine.state.linkedJuliaReal - firstReal.doubleValue) > 0.01)
+    #expect(abs(engine.state.linkedJuliaImag - firstImag.doubleValue) > 0.01)
+  }
 }

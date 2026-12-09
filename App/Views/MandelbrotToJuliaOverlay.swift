@@ -139,7 +139,7 @@ struct LinkedJuliaPiPCard: View {
 
   var body: some View {
     ZStack {
-      LinkedJuliaPreviewCanvas(viewModel: viewModel)
+      LinkedJuliaPreviewCanvas(snapshot: viewModel.linkedJuliaSnapshot, viewModel: viewModel)
         .contentShape(Rectangle())
         .onTapGesture {
           viewModel.openLinkedJuliaFullScreen()
@@ -246,7 +246,7 @@ struct LinkedJuliaSplitPane: View {
 
   var body: some View {
     ZStack {
-      LinkedJuliaPreviewCanvas(viewModel: viewModel)
+      LinkedJuliaPreviewCanvas(snapshot: viewModel.linkedJuliaSnapshot, viewModel: viewModel)
         .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture {
@@ -263,8 +263,9 @@ struct LinkedJuliaSplitPane: View {
               .font(DesignTokens.Typography.numeric)
               .monospacedDigit()
               .lineLimit(1)
+              .minimumScaleFactor(0.8)
           }
-          .padding(.horizontal, DesignTokens.Spacing.md)
+          .padding(.horizontal, DesignTokens.Spacing.sm + 4)
           .padding(.vertical, DesignTokens.Spacing.sm)
           .glassEffect(.regular, in: .capsule)
 

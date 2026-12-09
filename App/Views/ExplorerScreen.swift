@@ -136,7 +136,7 @@ struct ExplorerScreen: View {
 
       HStack(spacing: 0) {
         ZStack {
-          FractalCanvas(viewModel: viewModel)
+          FractalCanvas(snapshot: viewModel.renderSnapshot, viewModel: viewModel)
             .ignoresSafeArea()
 
           if showsChaosFrames {
