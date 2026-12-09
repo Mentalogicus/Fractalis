@@ -168,4 +168,27 @@ struct MandelbrotToJuliaTests {
     engine.switchFractal(to: .julia)
     #expect(!engine.state.isMandelbrotToJuliaActive)
   }
+
+  @Test("clampLinkedJuliaPointIfNeeded returns false without mutating when reticle is already visible")
+  func clampLinkedJuliaNoOpRegression() {
+    let landscapeSplit = Size2D(width: 426, height: 393)
+    var engine = ExplorerEngine()
+    let clampedInactive = engine.clampLinkedJuliaPointIfNeeded(viewportSize: landscapeSplit)
+    #expect(!clampedInactive)
+
+    engine.toggleMandelbrotToJulia(viewportSize: landscapeSplit)
+    engine.setLinkedJuliaPoint(at: Point2D(x: 210, y: 190), viewportSize: landscapeSplit)
+    let before = engine.state
+    let clampedInside = engine.clampLinkedJuliaPointIfNeeded(viewportSize: landscapeSplit)
+    #expect(!clampedInside)
+    #expect(engine.state == before)
+
+    // Move viewport far away directly (simulating layout resize) so reticle is off-screen
+    engine.state.mandelbrotView = ViewportState(centerReal: DoubleFloat(2.5), centerImag: DoubleFloat(0.0), zoom: 10.0)
+    let clampedOutside = engine.clampLinkedJuliaPointIfNeeded(viewportSize: landscapeSplit)
+    #expect(clampedOutside)
+    // Immediately clamping again is a clean no-op
+    let clampedAgain = engine.clampLinkedJuliaPointIfNeeded(viewportSize: landscapeSplit)
+    #expect(!clampedAgain)
+  }
 }

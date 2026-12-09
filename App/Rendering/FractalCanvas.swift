@@ -75,7 +75,9 @@ import SwiftUI
           viewModel?.setDeepRenderProgress(progress)
         }
         metalRenderer.onViewportSizeChanged = { [weak viewModel] size in
-          viewModel?.updateViewportSize(size)
+          Task { @MainActor [weak viewModel] in
+            viewModel?.updateViewportSize(size)
+          }
         }
         metalRenderer.onAdvancePaletteCycle = { [weak viewModel] dt in
           viewModel?.advancePaletteCycle(deltaTime: dt) ?? 0.0
@@ -109,7 +111,6 @@ import SwiftUI
       }
 
       func sync(to view: InteractiveFractalMTKView) {
-        viewModel.updateViewportSize(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
         renderer?.updateSnapshot(viewModel.renderSnapshot, in: view)
       }
 
@@ -345,7 +346,9 @@ import SwiftUI
           viewModel?.setDeepRenderProgress(progress)
         }
         metalRenderer.onViewportSizeChanged = { [weak viewModel] size in
-          viewModel?.updateViewportSize(size)
+          Task { @MainActor [weak viewModel] in
+            viewModel?.updateViewportSize(size)
+          }
         }
         metalRenderer.onAdvancePaletteCycle = { [weak viewModel] dt in
           viewModel?.advancePaletteCycle(deltaTime: dt) ?? 0.0
@@ -384,7 +387,6 @@ import SwiftUI
       }
 
       func sync(to view: InteractiveFractalMTKView) {
-        viewModel.updateViewportSize(Size2D(width: Double(view.bounds.width), height: Double(view.bounds.height)))
         renderer?.updateSnapshot(viewModel.renderSnapshot, in: view)
       }
     }
