@@ -893,7 +893,6 @@
                 <span class="mini-icon-btn" title="Remove copy frame">&minus;</span>
                 <span class="mini-icon-btn active" title="Toggle handle legend">?</span>
                 <span class="mini-icon-btn" title="Randomize fractal">&#127922;</span>
-                <span class="mini-icon-btn" title="Replay crystallization (backward.end.fill)">&#9198;</span>
                 <span class="mono" style="margin-left:auto;color:#AFA3CC;">200K / 500K</span>
               </div>
             </div>
@@ -998,7 +997,6 @@
             <div class="chaos-capsule">
               <span class="preset-pill" style="background:rgba(56,189,248,0.2);color:#7DD3FC;">&#127811; Barnsley Fern &#9662;</span>
               <span class="mini-icon-btn" title="Randomize fractal">&#127922;</span>
-              <span class="mini-icon-btn" title="Replay crystallization">&#9198;</span>
               <span class="action-pill subtle">&#9635; Edit Frames</span>
               <span class="mono" style="color:#AFA3CC;padding:0 4px;">500k</span>
             </div>
@@ -1277,7 +1275,7 @@
       </article>
       <article class="callout">
         <h3>Chaos: Precision vs Play</h3>
-        <p>Removed preset strip, <code>dice</code>, and <code>+</code>/<code>&minus;</code> from Controls. Hid dead escape-time Smooth/Banded &amp; Interior rows in Chaos Colour section. Replay uses <code>backward.end.fill</code>.</p>
+        <p>Removed preset strip, <code>dice</code>, and <code>+</code>/<code>&minus;</code> from Controls, and dropped Play/Pause &amp; Replay from <code>ChaosOverlayBar</code> since GPU redraws finish automatically in &lt;0.5s.</p>
       </article>
       <article class="callout">
         <h3>Colour: 100% in PaletteOverlayBar</h3>
