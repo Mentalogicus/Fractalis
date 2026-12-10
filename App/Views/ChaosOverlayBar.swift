@@ -165,14 +165,6 @@ struct ChaosOverlayBar: View {
       }
 
       iconPillButton(
-        systemImage: viewModel.state.isChaosPlaying ? "pause.fill" : "play.fill",
-        label: viewModel.state.isChaosPlaying ? "Pause accumulation" : "Play accumulation",
-        isHighlighted: false
-      ) {
-        viewModel.toggleChaosPlaying()
-      }
-
-      iconPillButton(
         systemImage: "backward.end.fill",
         label: "Replay crystallization",
         isHighlighted: false

@@ -11,7 +11,7 @@ Every user action lives in **exactly one** place:
 | Surface | Owns | Never contains |
 | --- | --- | --- |
 | **Top toolbar** | Top-leading native Liquid Glass **Fractal `Menu` pill** (`Mandelbrot ⌄` / `Julia ⌄` / `Chaos ⌄`, scalable to future fractals, with `⌘1`/`⌘2`/`⌘3` shortcuts), top-trailing camera navigation (`Step Back`, `Reset View`) + `Controls` toggle | Mode-specific parameter sliders or preset menus; cramped multi-segment switchers |
-| **Canvas overlays** (`JuliaOverlayBar`, `ChaosOverlayBar`, `PaletteOverlayBar`, `MandelbrotToJuliaOverlay`) | **Live tactile play** — controls manipulated while watching the fractal respond in real time (presets, Julia `c` sliders + paste, Chaos Edit Frames / `+` / `−` / randomize / play / replay, Palette swatches / offset / density / Cycle play-pause, Mandelbrot→Julia reticle & preview) | Precision math settings, diagnostics, rendering style toggles |
+| **Canvas overlays** (`JuliaOverlayBar`, `ChaosOverlayBar`, `PaletteOverlayBar`, `MandelbrotToJuliaOverlay`) | **Live tactile play** — controls manipulated while watching the fractal respond in real time (presets, Julia `c` sliders + paste, Chaos Edit Frames / `+` / `−` / randomize / replay, Palette swatches / offset / density / Cycle play-pause, Mandelbrot→Julia reticle & preview) | Precision math settings, diagnostics, rendering style toggles |
 | **`Controls` sheet / inspector** (`ControlsPanel`) | **Precision, math, rendering configuration & diagnostics** — controls adjusted occasionally or requiring exact numeric inspection | Copies of presets, play/pause, randomize, `+`/`−` rule buttons, Julia sliders, or legacy jump shortcuts already on the canvas |
 
 ## 3. Floating bar visibility across devices
@@ -57,7 +57,7 @@ Every user action lives in **exactly one** place:
   - `ZoomReadout` (bottom-left)
   - `PaletteToggleButton` (`paintpalette`, bottom-right)
   - `ChaosOverlayBar` (floating bottom bar):
-    - **iPhone portrait (2-row rounded card):** Top row has preset dropdown pill (`leaf`, natural hugging width) + `Edit Frames` toggle (`square.on.square.dashed`); bottom row has `+` / `−` / `?` (when `Edit Frames` is active), `dice` (randomize), Play/Pause accumulation, Replay crystallization (`backward.end.fill`), and live point count readout.
+    - **iPhone portrait (2-row rounded card):** Top row has preset dropdown pill (`leaf`, natural hugging width) + `Edit Frames` toggle (`square.on.square.dashed`); bottom row has `+` / `−` / `?` (when `Edit Frames` is active), `dice` (randomize), Replay crystallization (`backward.end.fill`), and live point count readout. (Chaos Play/Pause removed because GPU crystallization completes in <0.5 s.)
     - **Landscape / iPad / macOS (single-row sleek capsule, ~46 pt tall):** All Chaos controls sit on one compact horizontal capsule row with no empty spacer gap — matching the height of `ZoomReadout` and `PaletteToggleButton` so the full fractal stays visible. When `Edit Frames` is active, `+` / `−` / `?` appear inline in the same capsule and `ChaosFrameLegendPill` floats directly above it.
 - **`Controls` sheet / inspector:**
   - **Chaos Game** section:
