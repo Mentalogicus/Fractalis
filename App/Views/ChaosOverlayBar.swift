@@ -155,22 +155,12 @@ struct ChaosOverlayBar: View {
   }
 
   private var actionButtons: some View {
-    HStack(spacing: DesignTokens.Spacing.xs) {
-      iconPillButton(
-        systemImage: "dice",
-        label: "Randomize fractal",
-        isHighlighted: false
-      ) {
-        viewModel.randomizeChaosFractal()
-      }
-
-      iconPillButton(
-        systemImage: "backward.end.fill",
-        label: "Replay crystallization",
-        isHighlighted: false
-      ) {
-        viewModel.replayChaos()
-      }
+    iconPillButton(
+      systemImage: "dice",
+      label: "Randomize fractal",
+      isHighlighted: false
+    ) {
+      viewModel.randomizeChaosFractal()
     }
   }
 

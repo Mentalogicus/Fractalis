@@ -17,7 +17,7 @@ As Fractalis grew across five interactive features (Mandelbrot/Julia explorer, C
 ## Decision
 
 1. **Adopt the "One Home per Control" rule across iOS and macOS:**
-   - **Canvas overlays** exclusively own live tactile play (presets, Julia `c` sliders + clipboard paste, Chaos Edit Frames / `+` / `−` / randomize / replay, Palette swatches / Smooth-Banded toggle / offset / density / Cycle Play-Pause, Mandelbrot→Julia reticle & preview).
+   - **Canvas overlays** exclusively own live tactile play (presets, Julia `c` sliders + clipboard paste, Chaos Edit Frames / `+` / `−` / randomize, Palette swatches / Smooth-Banded toggle / offset / density / Cycle Play-Pause, Mandelbrot→Julia reticle & preview).
    - **`Controls` sheet / inspector** exclusively owns precision math, rendering style, coordinate inspection, and diagnostics — never repeating controls that already live on the canvas.
 2. **Keep floating bars visible alongside the iPad/macOS side inspector:**
    - Hide `JuliaOverlayBar` and `ChaosOverlayBar` only behind the compact iPhone bottom sheet (`usesCompactSheet && isControlsOpen`) or when `PaletteOverlayBar` is open. On iPad and macOS, the side `.inspector` and floating bar coexist cleanly so no control becomes unreachable when the inspector is open.
@@ -33,8 +33,7 @@ As Fractalis grew across five interactive features (Mandelbrot/Julia explorer, C
    - Remove redundant `✕` buttons from `PaletteOverlayBar`, `LinkedJuliaSplitPane`, and `LinkedJuliaPiPCard` so every floating overlay toggles cleanly from its highlighted bottom-right button (`paintpalette` / `sparkles`).
 6. **Enforce strict icon disambiguation:**
    - `arrow.counterclockwise` is reserved for camera `Reset View`.
-   - `backward.end.fill` is used for Chaos `Replay crystallization`.
-   - Section-level resets in `Controls` use explicit `"Reset"` text buttons.
+   - Section-level resets in `Controls` and `PaletteOverlayBar` use explicit `"Reset"` text buttons.
    - `sparkles` is reserved exclusively for Mandelbrot→Julia; Julia presets use `atom`.
 
 ## Consequences
