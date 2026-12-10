@@ -74,98 +74,131 @@ struct ChaosFrameLegendPill: View {
   }
 }
 
+/// Colour-matched floating probability slider for the currently selected Chaos copy frame.
+struct ChaosSelectedProbabilityPill: View {
+  let viewModel: ExplorerViewModel
+
+  private var chaos: ChaosSettings { viewModel.state.chaos }
+  private var selectedIndex: Int { chaos.selectedTransformIndex }
+  private var accent: Color { ChaosRuleColors.color(for: selectedIndex) }
+
+  private var normalizedPercent: Int {
+    let probs = chaos.normalizedProbabilities
+    let prob = probs.indices.contains(selectedIndex) ? probs[selectedIndex] : 0.0
+    return Int((prob * 100.0).rounded())
+  }
+
+  private var weightBinding: Binding<Double> {
+    Binding(
+      get: { viewModel.state.chaos.selectedTransform.weight },
+      set: { newWeight in
+        var updated = viewModel.state.chaos.selectedTransform
+        updated.weight = newWeight
+        viewModel.updateChaosTransform(
+          at: viewModel.state.chaos.selectedTransformIndex,
+          transform: updated,
+          isEditing: true
+        )
+      }
+    )
+  }
+
+  var body: some View {
+    HStack(spacing: DesignTokens.Spacing.sm + 2) {
+      HStack(spacing: 6) {
+        Circle()
+          .fill(accent)
+          .frame(width: 8, height: 8)
+        Text("f\(selectedIndex + 1)")
+          .font(DesignTokens.Typography.numeric.weight(.bold))
+          .monospacedDigit()
+          .foregroundStyle(accent)
+      }
+      .fixedSize()
+
+      Slider(
+        value: weightBinding,
+        in: AffineTransform2D.weightRange,
+        step: 0.01,
+        onEditingChanged: { editing in
+          viewModel.updateChaosTransform(
+            at: viewModel.state.chaos.selectedTransformIndex,
+            transform: viewModel.state.chaos.selectedTransform,
+            isEditing: editing
+          )
+        }
+      )
+      .tint(accent)
+
+      ZStack(alignment: .trailing) {
+        Text("100%")
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+          .hidden()
+          .accessibilityHidden(true)
+
+        Text("\(normalizedPercent)%")
+          .font(DesignTokens.Typography.numeric)
+          .monospacedDigit()
+          .foregroundStyle(DesignTokens.Colors.textPrimary)
+      }
+      .fixedSize()
+    }
+    .padding(.horizontal, DesignTokens.Spacing.md)
+    .padding(.vertical, DesignTokens.Spacing.xs + 2)
+    .background(
+      Capsule(style: .continuous)
+        .fill(DesignTokens.Colors.background.opacity(0.76))
+    )
+    .glassEffect(.regular, in: .capsule)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("Rule f\(selectedIndex + 1) probability, \(normalizedPercent) percent")
+  }
+}
+
 struct ChaosOverlayBar: View {
   let viewModel: ExplorerViewModel
-  let usesSingleRow: Bool
 
   private var chaos: ChaosSettings { viewModel.state.chaos }
   private var activePresetTitle: String { chaos.activePreset.name }
   private var isEditingFrames: Bool { viewModel.state.isEditingChaosFrames }
 
   var body: some View {
-    if usesSingleRow {
-      singleRowCapsule
-    } else {
-      VStack(spacing: DesignTokens.Spacing.sm) {
-        topRow
-        bottomRow
-      }
-      .padding(.horizontal, DesignTokens.Spacing.md)
-      .padding(.vertical, DesignTokens.Spacing.sm + 2)
-      .background(
-        RoundedRectangle(cornerRadius: 24, style: .continuous)
-          .fill(DesignTokens.Colors.background.opacity(0.74))
-      )
-      .glassEffect(.regular, in: .rect(cornerRadius: 24))
-    }
-  }
-
-  private var singleRowCapsule: some View {
     HStack(spacing: DesignTokens.Spacing.xs + 2) {
       presetMenu
+
+      iconPillButton(
+        systemImage: "dice",
+        label: "Randomize fractal",
+        isHighlighted: false
+      ) {
+        viewModel.randomizeChaosFractal()
+      }
+
+      iconPillButton(
+        systemImage: "pencil",
+        label: isEditingFrames ? "Done editing frames" : "Edit copy frames",
+        isHighlighted: isEditingFrames
+      ) {
+        viewModel.toggleEditingChaosFrames()
+      }
 
       if isEditingFrames {
         frameEditButtons
       }
-
-      actionButtons
-
-      editFramesButton
-
-      Text(viewModel.formattedChaosPoints)
-        .font(DesignTokens.Typography.numeric)
-        .monospacedDigit()
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .lineLimit(1)
-        .padding(.horizontal, DesignTokens.Spacing.xs)
     }
-    .padding(.horizontal, DesignTokens.Spacing.sm + 2)
+    .padding(.horizontal, DesignTokens.Spacing.sm)
     .padding(.vertical, DesignTokens.Spacing.xs + 3)
     .background(
       Capsule(style: .continuous)
         .fill(DesignTokens.Colors.background.opacity(0.76))
     )
     .glassEffect(.regular, in: .capsule)
-  }
-
-  private var topRow: some View {
-    HStack(spacing: DesignTokens.Spacing.sm) {
-      presetMenu
-      Spacer(minLength: 0)
-      editFramesButton
-    }
-  }
-
-  private var bottomRow: some View {
-    HStack(spacing: DesignTokens.Spacing.xs) {
-      if isEditingFrames {
-        frameEditButtons
-      }
-
-      actionButtons
-
-      Spacer(minLength: DesignTokens.Spacing.xs)
-
-      Text(viewModel.formattedChaosPoints)
-        .font(DesignTokens.Typography.numeric)
-        .monospacedDigit()
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .lineLimit(1)
-    }
-  }
-
-  private var actionButtons: some View {
-    iconPillButton(
-      systemImage: "dice",
-      label: "Randomize fractal",
-      isHighlighted: false
-    ) {
-      viewModel.randomizeChaosFractal()
-    }
+    .animation(.easeInOut(duration: 0.18), value: isEditingFrames)
   }
 
   private var frameEditButtons: some View {
-    HStack(spacing: DesignTokens.Spacing.xs) {
+    HStack(spacing: DesignTokens.Spacing.xs + 2) {
       iconPillButton(
         systemImage: "plus",
         label: "Add copy frame",
@@ -192,34 +225,7 @@ struct ChaosOverlayBar: View {
         viewModel.toggleChaosLegend()
       }
     }
-  }
-
-  private var editFramesButton: some View {
-    let showsCompactLabel = !(usesSingleRow && isEditingFrames)
-    return Button {
-      viewModel.toggleEditingChaosFrames()
-    } label: {
-      HStack(spacing: DesignTokens.Spacing.xs) {
-        Image(systemName: "square.on.square.dashed")
-          .font(DesignTokens.Typography.caption.weight(.semibold))
-        if showsCompactLabel {
-          Text("Edit Frames")
-            .font(DesignTokens.Typography.caption.weight(.semibold))
-            .lineLimit(1)
-        }
-      }
-      .foregroundStyle(isEditingFrames ? DesignTokens.Colors.onPrimary : DesignTokens.Colors.textPrimary)
-      .padding(.horizontal, showsCompactLabel ? DesignTokens.Spacing.md - 4 : DesignTokens.Spacing.sm)
-      .padding(.vertical, DesignTokens.Spacing.xs + 2)
-      .background(
-        Capsule(style: .continuous)
-          .fill(isEditingFrames ? DesignTokens.Colors.primary : DesignTokens.Colors.surface.opacity(0.9))
-      )
-    }
-    .buttonStyle(.plain)
-    .fixedSize()
-    .accessibilityLabel(isEditingFrames ? "Done editing frames" : "Edit copy frames")
-    .help("Edit copy frames directly on the canvas")
+    .transition(.opacity.combined(with: .scale(scale: 0.9)))
   }
 
   private func iconPillButton(
@@ -272,7 +278,6 @@ struct ChaosOverlayBar: View {
       .menuStyle(.borderlessButton)
     #endif
     .menuIndicator(.hidden)
-    .fixedSize()
     .accessibilityLabel("Chaos preset, \(activePresetTitle)")
   }
 
@@ -284,19 +289,19 @@ struct ChaosOverlayBar: View {
       Text(activePresetTitle)
         .font(DesignTokens.Typography.caption.weight(.semibold))
         .lineLimit(1)
+        .minimumScaleFactor(0.82)
         .contentTransition(.identity)
 
       Image(systemName: "chevron.up.chevron.down")
         .font(.caption2.weight(.semibold))
     }
     .foregroundStyle(DesignTokens.Colors.primary)
-    .padding(.horizontal, DesignTokens.Spacing.md - 4)
+    .padding(.horizontal, DesignTokens.Spacing.sm + 2)
     .padding(.vertical, DesignTokens.Spacing.xs + 2)
     .background(
       Capsule(style: .continuous)
         .fill(DesignTokens.Colors.primaryTint.opacity(0.65))
     )
-    .fixedSize()
     .transaction { $0.animation = nil }
   }
 }
