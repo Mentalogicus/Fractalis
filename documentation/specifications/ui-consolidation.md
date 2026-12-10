@@ -56,18 +56,17 @@ Every user action lives in **exactly one** place:
 - **Canvas overlays:**
   - `ZoomReadout` (bottom-left)
   - `PaletteToggleButton` (`paintpalette`, bottom-right)
-  - `ChaosOverlayBar` (floating bottom bar):
-    - **iPhone portrait (2-row rounded card):** Top row has preset dropdown pill (`leaf`, natural hugging width) + `Edit Frames` toggle (`square.on.square.dashed`); bottom row has `+` / `−` / `?` (when `Edit Frames` is active), `dice` (randomize), and live point count readout. (Chaos Play/Pause and Replay removed because GPU crystallization redraws automatically on every edit in <0.5 s.)
-    - **Landscape / iPad / macOS (single-row sleek capsule, ~46 pt tall):** All Chaos controls sit on one compact horizontal capsule row with no empty spacer gap — matching the height of `ZoomReadout` and `PaletteToggleButton` so the full fractal stays visible. When `Edit Frames` is active, `+` / `−` / `?` appear inline in the same capsule and `ChaosFrameLegendPill` floats directly above it.
+  - `ChaosOverlayBar` (floating bottom bar — **no point count readout**):
+    - **Unified single-row capsule (~46 pt tall) on BOTH portrait and landscape (iOS, iPad, macOS):**
+      - Viewing: `[ 🍃 Preset ⌄ ]  [ 🎲 ]  [ ✏️ ]`
+      - Editing frames (`✏️` active): `[ 🍃 Preset ⌄ ]  [ 🎲 ]  [ ✏️* ]  [ + ]  [ − ]  [ ? ]`, with a compact **selected-frame probability slider pill** (`● f₂ ───●─── 85%`, colour-matched to the tapped canvas frame) floating directly above the capsule (and `ChaosFrameLegendPill` above that when `?` is enabled).
+    - **Stable placement:** `Preset`, `dice`, and `pencil` never jump around or swap order when toggling edit mode; tapping `pencil` expands `+` / `−` / `?` cleanly to its right with zero dead space.
 - **`Controls` sheet / inspector:**
   - **Chaos Game** section:
-    - Header: title `"Chaos Game"`, **`info.circle`** (`How Chaos Game works`), and text **`Reset`** button (replaces icon-only `arrow.counterclockwise`). **No** `dice` button.
+    - Header: title `"Chaos Game"`, **`info.circle`** (`How Chaos Game works`), and text **`Reset`** button. **No** `dice` button.
     - Body: `Colouring` segmented picker (`Density | By Rule`) + `Point budget` slider. **No** duplicate preset pill strip.
-  - **Transforms** section:
-    - Header: `"Transforms"` + selected rule label (`f1 · Stem`).
-    - Body: `f1…fN` rule selector pills (**no** `+`/`−` buttons), geometric sliders (`Probability`, `Scale X`, `Scale Y`, `Rotation`, `Shear`, `Shift X`, `Shift Y`), and expandable `Raw Matrix (a–f)`.
   - **Diagnostics** section.
-  - **`ColourControls` section completely removed** (all colour controls live in `PaletteOverlayBar`).
+  - **`ChaosTransformSection` and `ColourControls` completely removed** (all transform geometry and per-rule probability editing live visually on the canvas; all colour controls live in `PaletteOverlayBar`).
 
 ### 4.4 Colour Palettes overlay (`PaletteOverlayBar`)
 

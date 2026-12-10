@@ -883,17 +883,22 @@
               </div>
             </div>
 
-            <div class="floating-bar">
-              <div class="bar-header">
-                <span class="preset-pill" style="background:rgba(56,189,248,0.2);color:#7DD3FC;">&#127811; Barnsley Fern &#9662;</span>
-                <span class="action-pill">&#9635; Edit Frames</span>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+              <div class="chaos-capsule" style="width:100%;max-width:340px;padding:7px 14px;gap:10px;">
+                <span style="display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:12px;font-weight:700;color:#38BDF8;white-space:nowrap;">
+                  <span class="dot" style="background:#38BDF8;"></span>f1
+                </span>
+                <div class="slider-track"><div class="slider-fill" style="width:24%;background:#38BDF8;"></div><div class="slider-thumb" style="left:24%;"></div></div>
+                <span class="mono" style="font-size:12px;color:#F3EFFA;min-width:38px;text-align:right;">12%</span>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;">
+
+              <div class="chaos-capsule" style="gap:6px;padding:6px 8px;">
+                <span class="preset-pill" style="background:rgba(56,189,248,0.2);color:#7DD3FC;padding:5px 10px;">&#127811; Barnsley Fern &#9662;</span>
+                <span class="mini-icon-btn" title="Randomize fractal (fixed slot)">&#127922;</span>
+                <span class="mini-icon-btn active" title="Edit frames (pencil)">&#9998;</span>
                 <span class="mini-icon-btn" title="Add copy frame">+</span>
                 <span class="mini-icon-btn" title="Remove copy frame">&minus;</span>
                 <span class="mini-icon-btn active" title="Toggle handle legend">?</span>
-                <span class="mini-icon-btn" title="Randomize fractal">&#127922;</span>
-                <span class="mono" style="margin-left:auto;color:#AFA3CC;">200K / 500K</span>
               </div>
             </div>
           </div>
@@ -934,29 +939,6 @@
             </div>
 
             <div class="section-group">
-              <div class="section-head">
-                <span>Transforms</span>
-                <span style="color:#38BDF8;text-transform:none;letter-spacing:0;">f1 &middot; Stem</span>
-              </div>
-              <div class="card">
-                <div class="rule-pills">
-                  <span class="rule-pill selected"><span class="dot" style="background:#38BDF8;"></span>f1 1%</span>
-                  <span class="rule-pill"><span class="dot" style="background:#A78BFA;"></span>f2 85%</span>
-                  <span class="rule-pill"><span class="dot" style="background:#4ADE80;"></span>f3 7%</span>
-                  <span class="rule-pill"><span class="dot" style="background:#FACC15;"></span>f4 7%</span>
-                </div>
-                <div class="row-stack">
-                  <div style="display:flex;justify-content:space-between;"><span>Probability (p)</span><span class="mono">1.0%</span></div>
-                  <div class="slider-track"><div class="slider-fill" style="width:8%;"></div><div class="slider-thumb" style="left:8%;"></div></div>
-                </div>
-                <div class="row-stack">
-                  <div style="display:flex;justify-content:space-between;"><span>Scale X / Y &middot; Rotation &middot; Shear &middot; Shift</span><span class="mono row-muted">&hellip;</span></div>
-                </div>
-                <div class="row"><span>Raw Matrix (a&ndash;f)</span><span class="row-muted">&#9656;</span></div>
-              </div>
-            </div>
-
-            <div class="section-group">
               <div class="section-head"><span>Diagnostics</span></div>
               <div class="card">
                 <div class="row"><span>Share crash reports</span><span class="toggle-pill"></span></div>
@@ -992,13 +974,24 @@
             </svg>
           </div>
 
-          <div style="padding:0 18px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:2;">
+          <div style="padding:0 18px 14px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;z-index:2;">
             <span class="zoom-pill">1.0&times;</span>
-            <div class="chaos-capsule">
-              <span class="preset-pill" style="background:rgba(56,189,248,0.2);color:#7DD3FC;">&#127811; Barnsley Fern &#9662;</span>
-              <span class="mini-icon-btn" title="Randomize fractal">&#127922;</span>
-              <span class="action-pill subtle">&#9635; Edit Frames</span>
-              <span class="mono" style="color:#AFA3CC;padding:0 4px;">500k</span>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+              <div class="chaos-capsule" style="width:280px;padding:6px 14px;gap:10px;">
+                <span style="display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:12px;font-weight:700;color:#A78BFA;white-space:nowrap;">
+                  <span class="dot" style="background:#A78BFA;"></span>f2
+                </span>
+                <div class="slider-track"><div class="slider-fill" style="width:85%;background:#A78BFA;"></div><div class="slider-thumb" style="left:85%;"></div></div>
+                <span class="mono" style="font-size:12px;color:#F3EFFA;min-width:36px;text-align:right;">85%</span>
+              </div>
+              <div class="chaos-capsule">
+                <span class="preset-pill" style="background:rgba(56,189,248,0.2);color:#7DD3FC;">&#127811; Barnsley Fern &#9662;</span>
+                <span class="mini-icon-btn" title="Randomize fractal (fixed slot)">&#127922;</span>
+                <span class="mini-icon-btn active" title="Edit frames (pencil)">&#9998;</span>
+                <span class="mini-icon-btn" title="Add copy frame">+</span>
+                <span class="mini-icon-btn" title="Remove copy frame">&minus;</span>
+                <span class="mini-icon-btn active" title="Toggle handle legend">?</span>
+              </div>
             </div>
             <span class="fab">&#127912;</span>
           </div>
@@ -1274,8 +1267,8 @@
         <p>Removed <code>JuliaControls</code> from Controls. Moved <code>Paste c</code> clipboard icon &amp; status badge into <code>JuliaOverlayBar</code>; swapped preset icon to <code>atom</code>.</p>
       </article>
       <article class="callout">
-        <h3>Chaos: Precision vs Play</h3>
-        <p>Removed preset strip, <code>dice</code>, and <code>+</code>/<code>&minus;</code> from Controls, and dropped Play/Pause &amp; Replay from <code>ChaosOverlayBar</code> since GPU redraws finish automatically in &lt;0.5s.</p>
+        <h3>Chaos: 100% Visual Canvas Editing</h3>
+        <p>Unified single-row capsule (<code>&#127811; Preset</code>, <code>&#127922;</code>, <code>&#9998;</code> + inline <code>+</code>/<code>&minus;</code>/<code>?</code>), colour-matched floating probability slider pill for the selected frame, and <code>ChaosTransformSection</code> removed from Controls.</p>
       </article>
       <article class="callout">
         <h3>Colour: 100% in PaletteOverlayBar</h3>

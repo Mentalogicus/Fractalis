@@ -231,7 +231,7 @@ struct ExplorerScreen: View {
           .frame(maxWidth: isCompactHeight ? 590 : 440)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       } else if showsChaosOverlay {
-        chaosOverlayStack(usesSingleRow: true)
+        chaosOverlayStack(probabilityMaxWidth: 300)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
 
@@ -267,13 +267,13 @@ struct ExplorerScreen: View {
         .padding(.horizontal, DesignTokens.Spacing.md)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     } else if showsChaosOverlay {
-      chaosOverlayStack(usesSingleRow: false)
+      chaosOverlayStack(probabilityMaxWidth: 340)
         .padding(.horizontal, DesignTokens.Spacing.md)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
   }
 
-  private func chaosOverlayStack(usesSingleRow: Bool) -> some View {
+  private func chaosOverlayStack(probabilityMaxWidth: CGFloat) -> some View {
     VStack(spacing: DesignTokens.Spacing.sm) {
       if showsChaosFrames && viewModel.isChaosLegendVisible {
         ChaosFrameLegendPill {
@@ -281,7 +281,12 @@ struct ExplorerScreen: View {
         }
         .transition(.scale(scale: 0.94).combined(with: .opacity))
       }
-      ChaosOverlayBar(viewModel: viewModel, usesSingleRow: usesSingleRow)
+      if showsChaosFrames {
+        ChaosSelectedProbabilityPill(viewModel: viewModel)
+          .frame(maxWidth: probabilityMaxWidth)
+          .transition(.scale(scale: 0.94).combined(with: .opacity))
+      }
+      ChaosOverlayBar(viewModel: viewModel)
     }
   }
 

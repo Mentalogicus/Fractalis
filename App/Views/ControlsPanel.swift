@@ -43,9 +43,6 @@ struct ControlsPanel: View {
       if viewModel.state.activeFractal == .chaos {
         ChaosPresetSection(viewModel: viewModel)
           .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
-
-        ChaosTransformSection(viewModel: viewModel)
-          .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
       } else {
         IterationsControl(viewModel: viewModel)
           .listRowBackground(DesignTokens.Colors.surface.opacity(0.92))
